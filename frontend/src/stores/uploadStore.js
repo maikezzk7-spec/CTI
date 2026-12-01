@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
+import { api } from "../services/api.js";
 import { validarEstruturaArquivo } from "../utils/validarEstruturaArquivo.js";
 
-// Executa o processamento em um Web Worker separado.
 function executarWorker(buffer) {
   return new Promise((resolve, reject) => {
     let worker;
@@ -22,17 +22,13 @@ function executarWorker(buffer) {
       if (finalizado) return;
 
       finalizado = true;
-
       worker.onmessage = null;
       worker.onerror = null;
       worker.onmessageerror = null;
       worker.terminate();
 
-      if (erro) {
-        reject(erro);
-      } else {
-        resolve(resultado);
-      }
+      if (erro) reject(erro);
+      else resolve(resultado);
     }
 
     worker.onmessage = (evento) => {
@@ -43,17 +39,12 @@ function executarWorker(buffer) {
           !mensagem.resultado ||
           typeof mensagem.resultado.sucesso !== "boolean"
         ) {
-          finalizar(
-            new Error("Resposta inválida do Web Worker.")
-          );
+          finalizar(new Error("Resposta inválida do Web Worker."));
           return;
         }
 
         finalizar(null, mensagem.resultado);
-        return;
-      }
-
-      if (mensagem.tipo === "ERRO_PROCESSAMENTO") {
+      } else if (mensagem.tipo === "ERRO_PROCESSAMENTO") {
         finalizar(
           new Error(
             mensagem.mensagem ||
@@ -65,30 +56,20 @@ function executarWorker(buffer) {
 
     worker.onerror = (evento) => {
       evento.preventDefault();
-
       finalizar(
-        new Error(
-          evento.message ||
-            "Falha na execução do Web Worker."
-        )
+        new Error(evento.message || "Falha na execução do Web Worker.")
       );
     };
 
     worker.onmessageerror = () => {
       finalizar(
-        new Error(
-          "Não foi possível receber os dados do Web Worker."
-        )
+        new Error("Não foi possível receber os dados do Web Worker.")
       );
     };
 
     try {
-      // Transfere o ArrayBuffer sem copiar seus bytes.
       worker.postMessage(
-        {
-          tipo: "PROCESSAR_PLANILHA",
-          buffer
-        },
+        { tipo: "PROCESSAR_PLANILHA", buffer },
         [buffer]
       );
     } catch (error) {
@@ -97,79 +78,88 @@ function executarWorker(buffer) {
   });
 }
 
+function converterLinhaParaApi(linha, indice) {
+  return {
+    numeroLinha: linha.linhaPlanilha ?? indice + 2,
+    codigoCliente: String(linha.codigo_cliente ?? ""),
+    nomeCliente: String(linha.nome_cliente ?? ""),
+    consultor: String(linha.consultor ?? ""),
+    segmento: String(linha.segmento ?? ""),
+    nivelCliente: String(linha.nivel_cliente ?? ""),
+    faturamentoAnual: String(linha.faturamento_anual ?? ""),
+    servicosContratados: String(linha.servicos_contratados ?? ""),
+    dataContratacao: String(linha.data_contratacao ?? ""),
+    cidade: String(linha.cidade ?? ""),
+    uf: String(linha.uf ?? "")
+  };
+}
+
 export const useUploadStore = defineStore("upload", {
   state: () => ({
     arquivo: null,
-
     dadosOriginais: [],
     dadosTratados: [],
     dadosValidados: [],
     dadosInvalidados: [],
-
     erros: [],
     detalhesErros: [],
     tiposErros: {},
-
     statusValidacao: "Aguardando o arquivo",
-    carregando: false
+    carregando: false,
+
+    enviando: false,
+    enviado: false,
+    resultadoServidor: null,
+    erroEnvio: ""
   }),
 
   getters: {
-    totalClientes: (state) =>
-      state.dadosTratados.length,
-
-    totalErros: (state) =>
-      state.erros.length,
-
+    totalClientes: (state) => state.dadosTratados.length,
+    totalErros: (state) => state.erros.length,
     clientesNivelA: (state) =>
       state.dadosTratados.filter(
         (cliente) => cliente.nivel_cliente === "A"
       ).length,
-
-    temDados: (state) =>
-      state.dadosTratados.length > 0,
-
-    totalValidados: (state) =>
-      state.dadosValidados.length,
-
-    totalInvalidados: (state) =>
-      state.dadosInvalidados.length,
-
+    temDados: (state) => state.dadosTratados.length > 0,
+    totalValidados: (state) => state.dadosValidados.length,
+    totalInvalidados: (state) => state.dadosInvalidados.length,
     nomeArquivo: (state) =>
       state.arquivo?.name || "Nenhum arquivo selecionado",
-
-    percentualValido: (state) => {
-      if (state.dadosTratados.length === 0) {
-        return 0;
-      }
-
-      return Math.round(
-        (state.dadosValidados.length /
-          state.dadosTratados.length) * 100
-      );
-    }
+    percentualValido: (state) =>
+      state.dadosTratados.length === 0
+        ? 0
+        : Math.round(
+            (state.dadosValidados.length /
+              state.dadosTratados.length) *
+              100
+          ),
+    podeEnviar: (state) =>
+      !state.carregando &&
+      !state.enviando &&
+      !state.enviado &&
+      state.arquivo !== null &&
+      state.dadosValidados.length > 0
   },
 
   actions: {
-    // Limpa os resultados anteriores.
     limparResultados() {
       this.dadosOriginais = [];
       this.dadosTratados = [];
       this.dadosValidados = [];
       this.dadosInvalidados = [];
-
       this.erros = [];
       this.detalhesErros = [];
       this.tiposErros = {};
+      this.enviado = false;
+      this.resultadoServidor = null;
+      this.erroEnvio = "";
     },
 
     selecionarArquivo(arquivo) {
-      // Não substitui um arquivo durante o processamento.
-      if (this.carregando) return;
+      if (this.carregando || this.enviando) return;
 
       this.arquivo = arquivo;
       this.limparResultados();
-
       this.statusValidacao = arquivo
         ? "Arquivo selecionado"
         : "Aguardando o arquivo";
@@ -182,44 +172,27 @@ export const useUploadStore = defineStore("upload", {
 
       if (!this.arquivo) {
         this.erros = ["Selecione um arquivo."];
-        this.statusValidacao =
-          "Nenhum arquivo selecionado.";
-
+        this.statusValidacao = "Nenhum arquivo selecionado.";
         return false;
       }
 
-      // Mantém o limite de 50 MiB.
-      const TAMANHO_MAXIMO = 50 * 1024 * 1024;
-
-      if (this.arquivo.size > TAMANHO_MAXIMO) {
+      if (this.arquivo.size > 50 * 1024 * 1024) {
         this.erros = [
           "O arquivo ultrapassa o limite permitido de 50 MB."
         ];
-
         this.statusValidacao = "Arquivo muito grande.";
         return false;
       }
 
-      const extensoesPermitidas = [
-        ".xlsx",
-        ".xls",
-        ".csv"
-      ];
+      const nome = this.arquivo.name.toLowerCase();
 
-      const nomeArquivo = this.arquivo.name.toLowerCase();
-
-      const formatoValido = extensoesPermitidas.some(
-        (extensao) => nomeArquivo.endsWith(extensao)
-      );
-
-      if (!formatoValido) {
-        this.erros = [
-          "Formato de arquivo não permitido."
-        ];
-
-        this.statusValidacao =
-          "Formato de arquivo inválido.";
-
+      if (
+        ![".xlsx", ".xls", ".csv"].some((ext) =>
+          nome.endsWith(ext)
+        )
+      ) {
+        this.erros = ["Formato de arquivo não permitido."];
+        this.statusValidacao = "Formato de arquivo inválido.";
         return false;
       }
 
@@ -227,12 +200,8 @@ export const useUploadStore = defineStore("upload", {
     },
 
     async processarPlanilha() {
-      // Impede processamentos simultâneos.
-      if (this.carregando) return false;
-
-      if (!this.validarArquivo()) {
-        return false;
-      }
+      if (this.carregando || this.enviando) return false;
+      if (!this.validarArquivo()) return false;
 
       const arquivoAtual = this.arquivo;
 
@@ -241,25 +210,19 @@ export const useUploadStore = defineStore("upload", {
       this.statusValidacao = "Verificando arquivo";
 
       try {
-        // Primeira etapa: verifica a estrutura/assinatura.
         const verificacao = await validarEstruturaArquivo(
           arquivoAtual
         );
 
         if (!verificacao.valido) {
           this.erros = [verificacao.mensagem];
-          this.statusValidacao =
-            "Estrutura do arquivo inválida.";
-
+          this.statusValidacao = "Estrutura do arquivo inválida.";
           return false;
         }
 
         this.statusValidacao = "Processando arquivo";
 
-        // Lê os bytes do arquivo.
         const buffer = await arquivoAtual.arrayBuffer();
-
-        // Segunda etapa: processamento fora da thread principal.
         const resultado = await executarWorker(buffer);
 
         if (!resultado.sucesso) {
@@ -267,90 +230,91 @@ export const useUploadStore = defineStore("upload", {
             resultado.mensagem ||
               "Não foi possível processar a planilha."
           ];
-
           this.statusValidacao =
             resultado.statusValidacao ||
             "Falha ao processar o arquivo.";
-
           return false;
         }
 
-        // Terceira etapa: atualiza o Pinia.
-        this.dadosOriginais =
-          resultado.dadosOriginais ?? [];
-
-        this.dadosTratados =
-          resultado.dadosTratados ?? [];
-
-        this.dadosValidados =
-          resultado.dadosValidados ?? [];
-
-        this.dadosInvalidados =
-          resultado.dadosInvalidados ?? [];
-
+        this.dadosOriginais = resultado.dadosOriginais ?? [];
+        this.dadosTratados = resultado.dadosTratados ?? [];
+        this.dadosValidados = resultado.dadosValidados ?? [];
+        this.dadosInvalidados = resultado.dadosInvalidados ?? [];
         this.erros = resultado.erros ?? [];
-
-        this.detalhesErros =
-          resultado.detalhesErros ?? [];
-
-        this.tiposErros =
-          resultado.tiposErros ?? {};
-
+        this.detalhesErros = resultado.detalhesErros ?? [];
+        this.tiposErros = resultado.tiposErros ?? {};
         this.statusValidacao =
-          resultado.statusValidacao ||
-          "Validação concluída.";
+          resultado.statusValidacao || "Validação concluída.";
 
-        console.info(
-          "[CTI Insights] Processamento pelo Web Worker concluído.",
-          {
-            total: this.dadosTratados.length,
-            validos: this.dadosValidados.length,
-            invalidos: this.dadosInvalidados.length,
-            erros: this.erros.length
-          }
-        );
-
-        // Mantém o comportamento anterior:
-        // true indica que a leitura e a validação
-        // foram executadas, mesmo com inconsistências.
         return true;
       } catch (error) {
-        console.error(
-          "[CTI Insights] Erro no processamento:",
-          error
+        console.error("[CTI Insights] Erro no processamento:", error);
+
+        this.erros = [
+          "Não foi possível processar o arquivo selecionado."
+        ];
+        this.statusValidacao = "Falha ao processar o arquivo.";
+        return false;
+      } finally {
+        this.carregando = false;
+      }
+    },
+
+    async enviarValidadas() {
+      if (!this.podeEnviar) return false;
+
+      this.enviando = true;
+      this.erroEnvio = "";
+      this.resultadoServidor = null;
+
+      try {
+        const payload = {
+          arquivoNome: this.arquivo.name,
+          descartadas: this.dadosInvalidados.length,
+          linhas: this.dadosValidados.map(converterLinhaParaApi)
+        };
+
+        const { data } = await api.post(
+          "/uploads/validadas",
+          payload,
+          { timeout: 360000 }
         );
 
-        const extensao = arquivoAtual.name
-          .split(".")
-          .pop()
-          ?.toLowerCase();
+        if (data?.status !== "PROCESSADO") {
+          throw new Error("Resposta inesperada do servidor.");
+        }
 
-        if (
-          this.statusValidacao === "Verificando arquivo"
-        ) {
-          this.erros = [
-            "Não foi possível verificar a estrutura do arquivo."
-          ];
+        this.resultadoServidor = data;
+        this.enviado = true;
+        return true;
+      } catch (error) {
+        console.error("[CTI Insights] Falha no envio:", error);
 
-          this.statusValidacao =
-            "Falha na verificação do arquivo.";
+        const status = error.response?.status;
+
+        if (status === 401 || status === 403) {
+          this.erroEnvio =
+            "Sessão expirada ou acesso não autorizado. Entre novamente.";
+        } else if (status === 413) {
+          this.erroEnvio =
+            "O envio ultrapassou o limite permitido pelo servidor.";
+        } else if (status === 422 || status === 400) {
+          this.erroEnvio =
+            "O servidor rejeitou os dados. Confira a validação.";
+        } else if (status === 502 || status === 503) {
+          this.erroEnvio =
+            "O serviço de processamento ainda não está disponível.";
+        } else if (!error.response) {
+          this.erroEnvio =
+            "Não foi possível confirmar o envio. Verifique a conexão e o servidor antes de tentar novamente.";
         } else {
-          this.erros =
-            extensao === "xlsx" || extensao === "xls"
-              ? [
-                  "Não foi possível interpretar a estrutura da planilha Excel."
-                ]
-              : [
-                  "Não foi possível processar o arquivo selecionado."
-                ];
-
-          this.statusValidacao =
-            "Falha ao processar o arquivo.";
+          this.erroEnvio =
+            "Não foi possível concluir o envio ao servidor.";
         }
 
         return false;
       } finally {
-        this.carregando = false;
+        this.enviando = false;
       }
     }
   }

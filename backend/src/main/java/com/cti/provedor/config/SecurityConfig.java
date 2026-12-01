@@ -8,11 +8,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
 
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -20,6 +20,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -41,7 +42,7 @@ public class SecurityConfig {
             throws Exception {
 
         CsrfTokenRequestAttributeHandler csrfHandler =
-                new CsrfTokenRequestAttributeHandler();
+            new CsrfTokenRequestAttributeHandler();
 
         http
             .csrf(csrf -> csrf
@@ -63,8 +64,10 @@ public class SecurityConfig {
             .rememberMe(remember -> remember.disable())
 
             .authorizeHttpRequests(auth -> auth
+
                 .requestMatchers(
-                    HttpMethod.OPTIONS, "/**"
+                    HttpMethod.OPTIONS,
+                    "/**"
                 ).permitAll()
 
                 .requestMatchers(
@@ -80,13 +83,15 @@ public class SecurityConfig {
                 ).permitAll()
 
                 .requestMatchers(
-                    "/api/admin/**"
+                    "/api/admin/**",
+                    "/api/dashboard/diagnostico/**"
                 ).hasRole("ADMIN")
 
                 .anyRequest().authenticated()
             )
 
             .exceptionHandling(errors -> errors
+
                 .authenticationEntryPoint(
                     (request, response, exception) ->
                         escreverErro(
@@ -106,6 +111,13 @@ public class SecurityConfig {
                 )
             )
 
+            // Limita tentativas antes do processamento CSRF.
+            .addFilterBefore(
+                new RateLimitFilter(),
+                CsrfFilter.class
+            )
+
+            // Autenticação através do cookie JWT.
             .addFilterBefore(
                 new JwtAuthenticationFilter(
                     jwtService,
@@ -128,7 +140,8 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource(
             AppProperties props) {
 
-        CorsConfiguration config = new CorsConfiguration();
+        CorsConfiguration config =
+            new CorsConfiguration();
 
         List<String> origens = props.cors()
             .origins()
@@ -139,14 +152,17 @@ public class SecurityConfig {
             .toList();
 
         if (origens.isEmpty()) {
+
             throw new IllegalStateException(
                 "Configure pelo menos uma origem CORS."
             );
         }
 
         for (String origem : origens) {
+
             if ("*".equals(origem)
                     || origem.contains("*")) {
+
                 throw new IllegalStateException(
                     "CORS não permite origens com curingas."
                 );
@@ -175,10 +191,14 @@ public class SecurityConfig {
             )
         );
 
+        config.setExposedHeaders(
+            List.of("Retry-After")
+        );
+
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source =
-                new UrlBasedCorsConfigurationSource();
+            new UrlBasedCorsConfigurationSource();
 
         source.registerCorsConfiguration(
             "/api/**",

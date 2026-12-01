@@ -19,7 +19,7 @@
       </div>
 
       <div
-        v-if="store.temDados"
+        v-if="temDadosRelatorio"
         class="flex items-center gap-2 rounded-full border border-cti-border bg-cti-card px-3 py-2 text-sm text-cti-muted"
       >
         <span class="h-2 w-2 rounded-full bg-cti-turquoise"></span>
@@ -29,7 +29,7 @@
 
     <!-- Estado vazio -->
     <section
-      v-if="!store.temDados"
+      v-if="!temDadosRelatorio"
       class="rounded-2xl border border-dashed border-cti-border bg-cti-sidebar px-5 py-12 text-center sm:px-8"
     >
       <div
@@ -58,6 +58,69 @@
     </section>
 
     <template v-else>
+      <!-- Resumo geral persistido -->
+      <section class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <article class="rounded-2xl border border-cti-border bg-cti-card p-5">
+          <p class="text-sm text-cti-muted">Importações registradas</p>
+          <p class="mt-3 text-3xl font-bold tracking-tight">{{ resumoBanco?.total_importacoes ?? historicoImportacoes.length }}</p>
+          <p class="mt-2 text-xs text-cti-muted">Histórico salvo no PostgreSQL</p>
+        </article>
+        <article class="rounded-2xl border border-cti-border bg-cti-card p-5">
+          <p class="text-sm text-cti-muted">Clientes persistidos</p>
+          <p class="mt-3 text-3xl font-bold tracking-tight">{{ resumoBanco?.total_clientes_persistidos ?? 0 }}</p>
+          <p class="mt-2 text-xs text-cti-muted">Registros armazenados no banco</p>
+        </article>
+      </section>
+
+      <!-- Histórico persistido no PostgreSQL -->
+      <section class="mb-8 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6">
+        <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Histórico de importações</h2>
+            <p class="mt-1 text-sm text-cti-muted">Importações registradas no banco de dados.</p>
+          </div>
+          <span class="rounded-full border border-cti-border bg-cti-card px-3 py-1.5 text-xs text-cti-muted">
+            {{ historicoImportacoes.length }} registro(s)
+          </span>
+        </div>
+
+        <div v-if="carregandoBanco" class="rounded-xl border border-cti-border bg-cti-card p-5 text-sm text-cti-muted">
+          <i class="fa-solid fa-spinner fa-spin mr-2" aria-hidden="true"></i>Carregando histórico...
+        </div>
+        <div v-else-if="erroBanco" class="rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-400">
+          <i class="fa-solid fa-triangle-exclamation mr-2" aria-hidden="true"></i>{{ erroBanco }}
+        </div>
+        <div v-else-if="!historicoImportacoes.length" class="rounded-xl border border-dashed border-cti-border p-5 text-sm text-cti-muted">
+          Nenhuma importação foi registrada no banco de dados ainda.
+        </div>
+        <div v-else class="overflow-x-auto rounded-xl border border-cti-border">
+          <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+            <thead class="bg-cti-card text-xs uppercase tracking-wider text-cti-muted">
+              <tr>
+                <th scope="col" class="px-4 py-4 font-semibold">Arquivo</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Data</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Status</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Total</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Válidos</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Inválidos</th>
+                <th scope="col" class="px-4 py-4 font-semibold">Avisos</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-cti-border">
+              <tr v-for="item in historicoImportacoes" :key="item.id" class="transition-colors hover:bg-cti-card/70">
+                <td class="max-w-[240px] truncate px-4 py-4 font-medium text-cti-text" :title="item.arquivo_nome">{{ item.arquivo_nome }}</td>
+                <td class="whitespace-nowrap px-4 py-4 text-cti-muted">{{ formatarData(item.enviado_em) }}</td>
+                <td class="px-4 py-4"><span class="inline-flex rounded-lg bg-cti-cyan/10 px-2.5 py-1 text-xs font-medium text-cti-cyan">{{ item.status || '—' }}</span></td>
+                <td class="px-4 py-4 text-cti-text">{{ item.total_linhas ?? 0 }}</td>
+                <td class="px-4 py-4 text-green-400">{{ item.linhas_validas ?? 0 }}</td>
+                <td class="px-4 py-4 text-red-400">{{ item.linhas_invalidas ?? 0 }}</td>
+                <td class="px-4 py-4 text-amber-400">{{ item.linhas_com_aviso ?? 0 }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- Informações do arquivo -->
       <section
         class="mb-6 flex flex-col gap-4 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -72,10 +135,10 @@
           <div class="min-w-0">
             <p class="text-sm text-cti-muted">Arquivo analisado</p>
             <h2 class="mt-1 break-words text-base font-semibold sm:text-lg">
-              {{ store.nomeArquivo }}
+              {{ nomeArquivoRelatorio }}
             </h2>
             <p class="mt-1 text-xs text-cti-muted">
-              {{ store.totalClientes }} registros encontrados
+              {{ totalClientesRelatorio }} registros encontrados
             </p>
           </div>
         </div>
@@ -84,7 +147,7 @@
           class="inline-flex w-fit max-w-full items-center gap-2 rounded-full border border-cti-border bg-cti-card px-3 py-2 text-xs font-medium text-cti-cyan sm:text-sm"
         >
           <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
-          {{ store.statusValidacao }}
+          {{ statusRelatorio }}
         </span>
       </section>
 
@@ -100,7 +163,7 @@
             <div>
               <p class="text-sm text-cti-muted">Total de clientes</p>
               <p class="mt-3 text-3xl font-bold tracking-tight">
-                {{ store.totalClientes }}
+                {{ totalClientesRelatorio }}
               </p>
             </div>
 
@@ -121,7 +184,7 @@
             <div>
               <p class="text-sm text-cti-muted">Clientes válidos</p>
               <p class="mt-3 text-3xl font-bold tracking-tight text-green-400">
-                {{ store.totalValidados }}
+                {{ totalValidadosRelatorio }}
               </p>
             </div>
 
@@ -142,7 +205,7 @@
             <div>
               <p class="text-sm text-cti-muted">Clientes inválidos</p>
               <p class="mt-3 text-3xl font-bold tracking-tight text-red-400">
-                {{ store.totalInvalidados }}
+                {{ totalInvalidosRelatorio }}
               </p>
             </div>
 
@@ -163,7 +226,7 @@
             <div>
               <p class="text-sm text-cti-muted">Total de erros</p>
               <p class="mt-3 text-3xl font-bold tracking-tight text-amber-400">
-                {{ store.totalErros }}
+                {{ totalErrosRelatorio }}
               </p>
             </div>
 
@@ -193,31 +256,31 @@
           <span
             class="rounded-xl bg-cti-cyan/10 px-3 py-2 text-xl font-bold text-cti-cyan"
           >
-            {{ store.percentualValido }}%
+            {{ percentualValidoRelatorio }}%
           </span>
         </div>
 
         <div
           class="h-3 overflow-hidden rounded-full bg-cti-border"
           role="progressbar"
-          :aria-valuenow="store.percentualValido"
+          :aria-valuenow="percentualValidoRelatorio"
           aria-valuemin="0"
           aria-valuemax="100"
           aria-label="Percentual de registros válidos"
         >
           <div
             class="h-full rounded-full bg-gradient-to-r from-cti-cyan to-cti-turquoise transition-all duration-500"
-            :style="{ width: `${store.percentualValido}%` }"
+            :style="{ width: `${percentualValidoRelatorio}%` }"
           ></div>
         </div>
 
         <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span class="text-cti-muted">
-            {{ store.totalValidados }} de {{ store.totalClientes }} clientes válidos
+            {{ totalValidadosRelatorio }} de {{ totalClientesRelatorio }} clientes válidos
           </span>
 
           <span class="font-medium text-cti-text">
-            {{ store.totalInvalidados }} precisam de revisão
+            {{ totalInvalidosRelatorio }} precisam de revisão
           </span>
         </div>
       </section>
@@ -234,7 +297,7 @@
         </div>
 
         <div
-          v-if="!store.totalErros"
+          v-if="!totalErrosRelatorio"
           class="rounded-xl border border-green-400/20 bg-green-400/5 p-5 text-sm text-green-400"
         >
           <i class="fa-solid fa-circle-check mr-2" aria-hidden="true"></i>
@@ -243,7 +306,7 @@
 
         <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           <article
-            v-for="(quantidade, tipo) in store.tiposErros"
+            v-for="(quantidade, tipo) in tiposErrosRelatorio"
             :key="tipo"
             class="flex items-center justify-between gap-4 rounded-xl border border-cti-border bg-cti-card p-4 transition-colors hover:border-cti-cyan/40"
           >
@@ -415,8 +478,9 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useUploadStore } from "../stores/uploadStore";
+import { api } from "../services/api.js";
 import PaginacaoTabela from "../components/PaginacaoTabela.vue";
 
 const store = useUploadStore();
@@ -425,6 +489,25 @@ const paginaErros = ref(1);
 const tamanhoErros = ref(50);
 const paginaInvalidos = ref(1);
 const tamanhoInvalidos = ref(50);
+
+const indicadoresBanco = ref(null);
+const historicoImportacoes = ref([]);
+const resumoBanco = ref(null);
+const carregandoBanco = ref(false);
+const erroBanco = ref("");
+
+const temDadosRelatorio = computed(() =>
+  Boolean(indicadoresBanco.value?.temDados || store.temDados || historicoImportacoes.value.length)
+);
+const usarBanco = computed(() => Boolean(indicadoresBanco.value?.temDados));
+const totalClientesRelatorio = computed(() => usarBanco.value ? Number(indicadoresBanco.value?.totalClientes ?? 0) : store.totalClientes);
+const totalValidadosRelatorio = computed(() => usarBanco.value ? Number(indicadoresBanco.value?.totalValidos ?? 0) : store.totalValidados);
+const totalInvalidosRelatorio = computed(() => usarBanco.value ? Number(indicadoresBanco.value?.totalInvalidos ?? 0) : store.totalInvalidados);
+const totalErrosRelatorio = computed(() => usarBanco.value ? Number(indicadoresBanco.value?.totalAvisos ?? 0) : store.totalErros);
+const percentualValidoRelatorio = computed(() => totalClientesRelatorio.value > 0 ? Math.round((totalValidadosRelatorio.value / totalClientesRelatorio.value) * 100) : 0);
+const nomeArquivoRelatorio = computed(() => usarBanco.value ? (indicadoresBanco.value?.arquivoNome || "Importação registrada") : (store.nomeArquivo || store.arquivo?.name || "Arquivo analisado"));
+const statusRelatorio = computed(() => usarBanco.value ? (indicadoresBanco.value?.status || "Registrado no banco") : store.statusValidacao);
+const tiposErrosRelatorio = computed(() => usarBanco.value ? (totalErrosRelatorio.value ? { "Avisos registrados": totalErrosRelatorio.value } : {}) : store.tiposErros);
 
 const errosPaginados = computed(() => {
   const inicio = (paginaErros.value - 1) * tamanhoErros.value;
@@ -436,7 +519,35 @@ const clientesInvalidosPaginados = computed(() => {
   return store.dadosInvalidados.slice(inicio, inicio + tamanhoInvalidos.value);
 });
 
-// Reinicia a paginação quando o processamento substitui os resultados.
+function formatarData(valor) {
+  if (!valor) return "—";
+  const data = new Date(valor);
+  if (Number.isNaN(data.getTime())) return String(valor);
+  return new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" }).format(data);
+}
+
+async function carregarRelatorios() {
+  carregandoBanco.value = true;
+  erroBanco.value = "";
+  try {
+    const [indicadores, historico, resumo] = await Promise.all([
+      api.get("/dashboard/indicadores"),
+      api.get("/dashboard/historico"),
+      api.get("/dashboard/resumo-geral")
+    ]);
+    indicadoresBanco.value = indicadores.data || null;
+    historicoImportacoes.value = Array.isArray(historico.data) ? historico.data : [];
+    resumoBanco.value = resumo.data || null;
+  } catch (erro) {
+    console.error("Erro ao carregar dados dos relatórios:", erro);
+    erroBanco.value = "Não foi possível carregar os dados persistidos. Os dados da validação local continuam disponíveis, se houver.";
+  } finally {
+    carregandoBanco.value = false;
+  }
+}
+
+onMounted(carregarRelatorios);
+
 watch(
   () => [store.detalhesErros, store.dadosInvalidados],
   () => {

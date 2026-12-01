@@ -1,5 +1,6 @@
 package com.cti.provedor.config;
 
+import com.cti.provedor.model.StatusUsuario;
 import com.cti.provedor.model.Usuario;
 import com.cti.provedor.repository.UsuarioRepository;
 import com.cti.provedor.service.RevogacaoTokenService;
@@ -11,11 +12,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -23,7 +24,6 @@ public class JwtAuthenticationFilter
         extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final UsuarioDetailsService detailsService;
     private final UsuarioRepository usuarioRepository;
     private final RevogacaoTokenService revogacao;
 
@@ -34,7 +34,6 @@ public class JwtAuthenticationFilter
             RevogacaoTokenService revogacao) {
 
         this.jwtService = jwtService;
-        this.detailsService = detailsService;
         this.usuarioRepository = usuarioRepository;
         this.revogacao = revogacao;
     }
@@ -77,12 +76,11 @@ public class JwtAuthenticationFilter
 
                 String valor = cookie.getValue();
 
-                if (valor == null || valor.isBlank()) {
-                    return null;
-                }
+                if (valor == null
+                        || valor.isBlank()
+                        || valor.length() > 4096
+                        || tokenEncontrado != null) {
 
-                // Não aceitar cookies duplicados de autenticação.
-                if (tokenEncontrado != null) {
                     return null;
                 }
 
@@ -100,52 +98,55 @@ public class JwtAuthenticationFilter
         jwtService.emailDoToken(token)
             .ifPresent(email -> {
 
-                try {
-                    if (revogacao.estaRevogado(token)) {
-                        return;
-                    }
+                if (revogacao.estaRevogado(token)) {
+                    return;
+                }
 
-                    Usuario usuario = usuarioRepository
-                        .findByEmailIgnoreCase(email)
-                        .orElse(null);
+                Usuario usuario = usuarioRepository
+                    .findByEmailIgnoreCase(email)
+                    .orElse(null);
 
-                    if (usuario == null) {
-                        return;
-                    }
+                if (usuario == null
+                        || usuario.getPerfil() == null
+                        || usuario.getEmail() == null
+                        || usuario.getVersaoSessao() == null
+                        || usuario.getStatus()
+                            != StatusUsuario.APROVADO) {
 
-                    if (!jwtService.versaoSessaoValida(
-                            token,
-                            usuario.getVersaoSessao())) {
-                        return;
-                    }
+                    return;
+                }
 
-                    UserDetails detalhes =
-                        detailsService.loadUserByUsername(
-                            email
-                        );
+                if (!jwtService.versaoSessaoValida(
+                        token,
+                        usuario.getVersaoSessao())) {
 
-                    if (!detalhes.isEnabled()) {
-                        return;
-                    }
+                    return;
+                }
 
-                    var autenticacao =
-                        new UsernamePasswordAuthenticationToken(
-                            detalhes,
-                            null,
-                            detalhes.getAuthorities()
-                        );
+                var autoridades = List.of(
+                    new SimpleGrantedAuthority(
+                        "ROLE_" + usuario.getPerfil().name()
+                    )
+                );
 
-                    autenticacao.setDetails(
-                        new WebAuthenticationDetailsSource()
-                            .buildDetails(request)
+                var autenticacao =
+                    new UsernamePasswordAuthenticationToken(
+                        usuario.getEmail(),
+                        null,
+                        autoridades
                     );
 
-                    SecurityContextHolder.getContext()
-                        .setAuthentication(autenticacao);
+                autenticacao.setDetails(
+                    new WebAuthenticationDetailsSource()
+                        .buildDetails(request)
+                );
 
-                } catch (UsernameNotFoundException e) {
-                    SecurityContextHolder.clearContext();
-                }
+                var contexto =
+                    SecurityContextHolder.createEmptyContext();
+
+                contexto.setAuthentication(autenticacao);
+
+                SecurityContextHolder.setContext(contexto);
             });
     }
 }

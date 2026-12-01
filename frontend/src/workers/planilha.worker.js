@@ -8,15 +8,7 @@ function texto(valor) {
 }
 
 // Converte faturamentos em formatos numéricos e monetários.
-// Exemplos:
-// 125000          -> 125000
-// 125000.75       -> 125000.75
-// 125.000,75      -> 125000.75
-// R$ 125.000,75   -> 125000.75
-// -R$ 1.500,00    -> -1500
-//
-// Valores inválidos permanecem como texto para que
-// a validação original possa identificá-los.
+// Valores inválidos permanecem como texto para a validação.
 function converterFaturamento(valorOriginal) {
   if (
     valorOriginal === null ||
@@ -26,9 +18,7 @@ function converterFaturamento(valorOriginal) {
   }
 
   if (typeof valorOriginal === "number") {
-    return Number.isFinite(valorOriginal)
-      ? valorOriginal
-      : valorOriginal;
+    return valorOriginal;
   }
 
   if (typeof valorOriginal !== "string") {
@@ -41,10 +31,7 @@ function converterFaturamento(valorOriginal) {
     return "";
   }
 
-  // Remove espaços comuns e não separáveis.
   let valor = original.replace(/[\s\u00A0\u202F]/g, "");
-
-  // Aceita sinal negativo antes ou depois de R$.
   let negativo = false;
 
   if (valor.startsWith("-")) {
@@ -61,19 +48,15 @@ function converterFaturamento(valorOriginal) {
     valor = valor.slice(1);
   }
 
-  // Não aceita símbolos, letras ou sinais extras.
   if (!/^[0-9.,]+$/.test(valor)) {
     return original;
   }
 
   const formatoInteiro = /^\d+$/;
-
   const formatoDecimalVirgula = /^\d+,\d{1,2}$/;
   const formatoDecimalPonto = /^\d+\.\d{1,2}$/;
-
   const formatoBrasil =
     /^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/;
-
   const formatoInternacional =
     /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/;
 
@@ -115,10 +98,12 @@ function tratarLinha(linha) {
   dados.nome_cliente = texto(dados.nome_cliente);
   dados.consultor = texto(dados.consultor);
 
+  // Níveis de clientes permitidos: A até Z.
   dados.nivel_cliente = texto(
     dados.nivel_cliente
   ).toUpperCase();
 
+  // Cidade e UF são opcionais.
   dados.cidade = texto(dados.cidade);
   dados.uf = texto(dados.uf).toUpperCase();
 
@@ -195,6 +180,8 @@ function validarDados(dadosTratados) {
 
   const codigos = new Set();
 
+  // Apenas os oito primeiros campos são obrigatórios.
+  // Cidade e UF são opcionais.
   const camposObrigatorios = [
     ["codigo_cliente", "Código do cliente"],
     ["nome_cliente", "Nome do cliente"],
@@ -203,9 +190,7 @@ function validarDados(dadosTratados) {
     ["nivel_cliente", "Nível do cliente"],
     ["faturamento_anual", "Faturamento anual"],
     ["servicos_contratados", "Serviços contratados"],
-    ["data_contratacao", "Data de contratação"],
-    ["cidade", "Cidade"],
-    ["uf", "UF"]
+    ["data_contratacao", "Data de contratação"]
   ];
 
   dadosTratados.forEach((linha, index) => {
@@ -233,7 +218,7 @@ function validarDados(dadosTratados) {
         (tiposErros[tipo] || 0) + 1;
     }
 
-    // Campos obrigatórios.
+    // 1. Verifica os campos obrigatórios.
     camposObrigatorios.forEach(([campo, nomeCampo]) => {
       const valor = linha[campo];
 
@@ -250,19 +235,19 @@ function validarDados(dadosTratados) {
       }
     });
 
-    // Nível do cliente.
+    // 2. Valida os níveis A até Z.
     if (
       linha.nivel_cliente &&
-      !["A", "B", "C"].includes(linha.nivel_cliente)
+      !/^[A-Z]$/.test(linha.nivel_cliente)
     ) {
       registrarErro(
         "Nível do cliente",
         "Nível inválido",
-        "O nível deve ser A, B ou C."
+        "O nível deve ser uma letra de A até Z."
       );
     }
 
-    // Códigos duplicados.
+    // 3. Verifica códigos duplicados.
     const codigo = String(
       linha.codigo_cliente || ""
     )
@@ -281,7 +266,7 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // Faturamento anual.
+    // 4. Valida o faturamento anual.
     const faturamento = linha.faturamento_anual;
 
     if (
@@ -307,7 +292,7 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // Data de contratação.
+    // 5. Valida a data de contratação.
     const data = String(
       linha.data_contratacao || ""
     ).trim();
@@ -345,7 +330,8 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // UF.
+    // 6. UF opcional.
+    // Quando preenchida, deve conter duas letras.
     if (
       linha.uf &&
       !/^[A-Z]{2}$/.test(linha.uf)
@@ -357,6 +343,7 @@ function validarDados(dadosTratados) {
       );
     }
 
+    // 7. Separa os registros válidos dos inválidos.
     if (errosLinha.length === 0) {
       dadosValidados.push(linha);
     } else {
@@ -443,7 +430,6 @@ function processarPlanilha(buffer) {
 self.onmessage = (evento) => {
   const { tipo, buffer } = evento.data ?? {};
 
-  // Mantém compatibilidade com o teste anterior.
   if (tipo === "TESTAR_WORKER") {
     self.postMessage({
       tipo: "WORKER_PRONTO",

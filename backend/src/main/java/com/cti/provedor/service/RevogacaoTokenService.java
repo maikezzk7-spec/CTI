@@ -1,14 +1,13 @@
 package com.cti.provedor.service;
 
 import com.cti.provedor.config.JwtService;
-import com.cti.provedor.model.TokenRevogado;
 import com.cti.provedor.repository.TokenRevogadoRepository;
 
 import java.time.Instant;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
+
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +31,10 @@ public class RevogacaoTokenService {
         this.jwtService = jwtService;
     }
 
+    // ======================================================
+    // VERIFICAR REVOGAÇÃO
+    // ======================================================
+
     @Transactional(readOnly = true)
     public boolean estaRevogado(String token) {
 
@@ -41,6 +44,10 @@ public class RevogacaoTokenService {
             )
             .orElse(true);
     }
+
+    // ======================================================
+    // REVOGAR TOKEN
+    // ======================================================
 
     @Transactional
     public void revogar(String token) {
@@ -57,17 +64,18 @@ public class RevogacaoTokenService {
             return;
         }
 
-        if (repository.existsById(dados.jti())) {
-            return;
-        }
+        // Inserção atômica no PostgreSQL.
+        // Tokens já revogados não geram duplicidade.
 
-        repository.saveAndFlush(
-            new TokenRevogado(
-                dados.jti(),
-                dados.expiraEm()
-            )
+        repository.inserirSeAusente(
+            dados.jti(),
+            dados.expiraEm()
         );
     }
+
+    // ======================================================
+    // LIMPEZA AUTOMÁTICA
+    // ======================================================
 
     @Scheduled(
         cron = "0 0 3 * * *",
@@ -82,6 +90,7 @@ public class RevogacaoTokenService {
             );
 
         if (removidos > 0) {
+
             log.info(
                 "Limpeza de tokens revogados: {} registros removidos.",
                 removidos

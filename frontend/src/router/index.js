@@ -1,19 +1,35 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 
-import HomeView from '../views/HomeView.vue'
-import LoginView from '../views/LoginView.vue'
-import CadastroView from '../views/CadastroView.vue'
+// ======================================================
+// LAZY LOADING — TELAS PÚBLICAS
+// ======================================================
 
-import AppLayout from '../layouts/AppLayout.vue'
+const HomeView = () => import('../views/HomeView.vue')
+const LoginView = () => import('../views/LoginView.vue')
+const CadastroView = () => import('../views/CadastroView.vue')
 
-import DashboardView from '../views/DashboardView.vue'
-import ClientesView from '../views/ClientesView.vue'
-import UploadView from '../views/UploadView.vue'
-import RelatoriosView from '../views/RelatoriosView.vue'
-import GraficosView from '../views/GraficosView.vue'
-import PerfilView from '../views/PerfilView.vue'
-import AdminUsuariosView from '../views/AdminUsuariosView.vue'
+// ======================================================
+// LAZY LOADING — LAYOUT
+// ======================================================
+
+const AppLayout = () => import('../layouts/AppLayout.vue')
+
+// ======================================================
+// LAZY LOADING — TELAS PRIVADAS
+// ======================================================
+
+const DashboardView = () => import('../views/DashboardView.vue')
+const ClientesView = () => import('../views/ClientesView.vue')
+const UploadView = () => import('../views/UploadView.vue')
+const RelatoriosView = () => import('../views/RelatoriosView.vue')
+const GraficosView = () => import('../views/GraficosView.vue')
+const PerfilView = () => import('../views/PerfilView.vue')
+const AdminUsuariosView = () => import('../views/AdminUsuariosView.vue')
+
+// ======================================================
+// CONTROLE DE ROLAGEM
+// ======================================================
 
 const posicoesRolagem = new Map()
 
@@ -31,77 +47,107 @@ function ehRotaDashboard(rota) {
   return rotasDashboard.has(rota.name)
 }
 
+// ======================================================
+// ROTAS DA APLICAÇÃO
+// ======================================================
+
 const routes = [
   {
     path: '/',
     name: 'home',
     component: HomeView
   },
+
   {
     path: '/login',
     name: 'login',
     component: LoginView
   },
+
   {
     path: '/cadastro',
     name: 'cadastro',
     component: CadastroView
   },
+
   {
     path: '/app',
     component: AppLayout,
-    meta: { requiresAuth: true },
+
+    meta: {
+      requiresAuth: true
+    },
+
     redirect: '/app/upload',
+
     children: [
       {
         path: 'dashboard',
         name: 'dashboard',
         component: DashboardView
       },
+
       {
         path: 'clientes',
         name: 'clientes',
         component: ClientesView
       },
+
       {
         path: 'upload',
         name: 'upload',
         component: UploadView
       },
+
       {
         path: 'relatorios',
         name: 'relatorios',
         component: RelatoriosView
       },
+
       {
         path: 'graficos',
         name: 'graficos',
         component: GraficosView
       },
+
       {
         path: 'perfil',
         name: 'perfil',
         component: PerfilView
       },
+
       {
         path: 'admin/usuarios',
         name: 'admin-usuarios',
         component: AdminUsuariosView,
-        meta: { requiresAdmin: true }
+
+        meta: {
+          requiresAdmin: true
+        }
       }
     ]
   }
 ]
 
+// ======================================================
+// CONFIGURAÇÃO DO ROUTER
+// ======================================================
+
 const router = createRouter({
+
   history: createWebHistory(),
 
   routes,
 
   scrollBehavior(to, from, savedPosition) {
-    if (savedPosition) return savedPosition
+
+    if (savedPosition) {
+      return savedPosition
+    }
 
     if (ehRotaDashboard(from)) {
+
       posicoesRolagem.set(from.name, {
         left: window.scrollX,
         top: window.scrollY
@@ -109,17 +155,26 @@ const router = createRouter({
     }
 
     if (ehRotaDashboard(to)) {
+
       return posicoesRolagem.get(to.name) || {
         left: 0,
         top: 0
       }
     }
 
-    return { left: 0, top: 0 }
+    return {
+      left: 0,
+      top: 0
+    }
   }
 })
 
+// ======================================================
+// PROTEÇÃO DE ROTAS — AUTENTICAÇÃO E ADMINISTRAÇÃO
+// ======================================================
+
 router.beforeEach(async (to) => {
+
   const auth = useAuthStore()
 
   const requerAutenticacao = to.matched.some(
@@ -135,21 +190,30 @@ router.beforeEach(async (to) => {
   }
 
   try {
-    // Verifica a sessão no backend.
-    // Funciona inclusive após atualizar a página.
+
+    // A sessão continua sendo validada pelo backend.
     const sessaoValida = await auth.verificarSessao()
 
     if (!sessaoValida) {
+
       posicoesRolagem.clear()
-      return { name: 'login' }
+
+      return {
+        name: 'login'
+      }
     }
 
     if (requerAdministrador && !auth.isAdmin) {
-      return { name: 'upload' }
+
+      return {
+        name: 'upload'
+      }
     }
 
     return true
+
   } catch (erro) {
+
     console.error(
       'Não foi possível verificar a sessão:',
       erro

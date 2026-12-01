@@ -11,6 +11,7 @@ import com.cti.provedor.repository.UsuarioRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,9 +21,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
+    private static final int LIMITE_BYTES_SENHA = 72;
+
     private final UsuarioRepository repo;
     private final PasswordEncoder encoder;
     private final JwtService jwt;
+
+    // Hash auxiliar para reduzir diferenças de tempo
+    // entre usuários existentes e inexistentes.
+    private final String hashAuxiliar;
 
     public AuthService(
             UsuarioRepository repo,
@@ -32,14 +39,20 @@ public class AuthService {
         this.repo = repo;
         this.encoder = encoder;
         this.jwt = jwt;
+
+        this.hashAuxiliar = encoder.encode(
+            UUID.randomUUID().toString()
+        );
     }
+
+    // ======================================================
+    // CADASTRO
+    // ======================================================
 
     @Transactional
     public MensagemResponse cadastrar(CadastroRequest req) {
 
-        String email = req.email()
-            .trim()
-            .toLowerCase(Locale.ROOT);
+        String email = normalizarEmail(req.email());
 
         validarTamanhoSenha(req.senha());
 
@@ -54,26 +67,39 @@ public class AuthService {
 
         usuario.setNome(req.nome().trim());
         usuario.setEmail(email);
+
         usuario.setSenhaHash(
             encoder.encode(req.senha())
         );
+
         usuario.setMatricula(
             vazioParaNulo(req.matricula())
         );
+
         usuario.setTurma(
             vazioParaNulo(req.turma())
         );
+
+        // Todo cadastro público começa como usuário comum.
         usuario.setPerfil(PerfilUsuario.USER);
+
+        // O acesso depende da aprovação administrativa.
         usuario.setStatus(StatusUsuario.PENDENTE);
+
         usuario.setCriadoEm(Datas.agoraUtc());
         usuario.setVersaoSessao(0L);
 
         repo.save(usuario);
 
         return new MensagemResponse(
-            "Cadastro recebido! Você poderá entrar assim que o administrador liberar o seu acesso."
+            "Cadastro recebido! Você poderá entrar assim que "
+            + "o administrador liberar o seu acesso."
         );
     }
+
+    // ======================================================
+    // RESULTADO INTERNO DA AUTENTICAÇÃO
+    // ======================================================
 
     public record LoginAutenticado(
         String token,
@@ -81,27 +107,46 @@ public class AuthService {
         UsuarioDto usuario
     ) {}
 
+    // ======================================================
+    // LOGIN
+    // ======================================================
+
     @Transactional(readOnly = true)
     public LoginAutenticado entrar(LoginRequest req) {
 
-        String email = req.email().trim();
+        String email = normalizarEmail(req.email());
+        String senha = req.senha();
+
+        // Evita enviar senhas inválidas ao BCrypt.
+        if (senha == null
+                || senha.isBlank()
+                || senha.getBytes(
+                    StandardCharsets.UTF_8
+                ).length > LIMITE_BYTES_SENHA) {
+
+            throw credenciaisInvalidas();
+        }
 
         Usuario usuario = repo
             .findByEmailIgnoreCase(email)
             .orElse(null);
 
-        if (usuario == null
-                || !encoder.matches(
-                    req.senha(),
-                    usuario.getSenhaHash()
-                )) {
+        // Executa a verificação BCrypt mesmo quando
+        // o usuário não existe.
+        String hash = usuario == null
+            ? hashAuxiliar
+            : usuario.getSenhaHash();
 
-            throw new ApiException(
-                HttpStatus.UNAUTHORIZED,
-                "E-mail ou senha inválidos."
-            );
+        boolean senhaValida = encoder.matches(
+            senha,
+            hash
+        );
+
+        if (usuario == null || !senhaValida) {
+            throw credenciaisInvalidas();
         }
 
+        // Verifica o status somente após validar a senha.
         if (usuario.getStatus() == StatusUsuario.PENDENTE) {
             throw new ApiException(
                 HttpStatus.FORBIDDEN,
@@ -123,6 +168,8 @@ public class AuthService {
             );
         }
 
+        // O token será enviado pelo AuthController
+        // através do cookie de autenticação.
         return new LoginAutenticado(
             jwt.gerar(usuario),
             jwt.getExpiracaoSegundos(),
@@ -130,13 +177,30 @@ public class AuthService {
         );
     }
 
-    private static void validarTamanhoSenha(
-            String senha) {
+    // ======================================================
+    // VALIDAÇÕES E MÉTODOS AUXILIARES
+    // ======================================================
 
-        if (senha == null
-                || senha.getBytes(
-                    StandardCharsets.UTF_8
-                ).length > 72) {
+    private static ApiException credenciaisInvalidas() {
+
+        return new ApiException(
+            HttpStatus.UNAUTHORIZED,
+            "E-mail ou senha inválidos."
+        );
+    }
+
+    private static void validarTamanhoSenha(String senha) {
+
+        if (senha == null || senha.isBlank()) {
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "Informe uma senha válida."
+            );
+        }
+
+        if (senha.getBytes(
+                StandardCharsets.UTF_8
+            ).length > LIMITE_BYTES_SENHA) {
 
             throw new ApiException(
                 HttpStatus.BAD_REQUEST,
@@ -145,7 +209,15 @@ public class AuthService {
         }
     }
 
+    private static String normalizarEmail(String email) {
+
+        return email == null
+            ? ""
+            : email.trim().toLowerCase(Locale.ROOT);
+    }
+
     private static String vazioParaNulo(String valor) {
+
         return valor == null || valor.isBlank()
             ? null
             : valor.trim();

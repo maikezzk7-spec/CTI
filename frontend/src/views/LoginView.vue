@@ -46,6 +46,7 @@ async function entrar() {
     await router.push('/app/upload')
   } catch (e) {
     const status = e.response?.status
+
     const mensagemBackend =
       e.response?.data?.erro ||
       e.response?.data?.message ||
@@ -314,6 +315,7 @@ async function entrar() {
 
                 <input
                   id="email"
+                  name="email"
                   v-model.trim="email"
                   type="email"
                   autocomplete="username"
@@ -351,6 +353,7 @@ async function entrar() {
 
                 <input
                   id="senha"
+                  name="password"
                   v-model="senha"
                   :type="mostrarSenha ? 'text' : 'password'"
                   autocomplete="current-password"
@@ -368,7 +371,7 @@ async function entrar() {
                          focus:ring-2 focus:ring-[#38BDF8]/20"
                 />
 
-                <!-- Nosso único botão de exibição -->
+                <!-- Botão de exibição da senha -->
                 <button
                   type="button"
                   :aria-label="
@@ -499,10 +502,13 @@ async function entrar() {
 .cti-auth-input:-webkit-autofill:focus,
 .cti-auth-input:-webkit-autofill:active {
   -webkit-text-fill-color: #ffffff !important;
+
   -webkit-box-shadow:
     0 0 0 1000px #020617 inset !important;
+
   box-shadow:
     0 0 0 1000px #020617 inset !important;
+
   caret-color: #38bdf8;
   transition: background-color 9999s ease-out 0s;
 }

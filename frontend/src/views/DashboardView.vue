@@ -19,7 +19,8 @@ import {
 import { CanvasRenderer } from "echarts/renderers";
 
 import { useUploadStore } from "../stores/uploadStore.js";
-import mapaBrasil from "../assets/maps/brazil-states.geojson?raw";
+import { api } from "../services/api.js";
+import mapaBrasilUrl from "../assets/maps/brazil-states-optimized.geojson?url";
 
 echarts.use([
   MapChart,
@@ -29,7 +30,13 @@ echarts.use([
 ]);
 
 const store = useUploadStore();
-const dadosGeograficosBrasil = JSON.parse(mapaBrasil);
+// Controle do carregamento geográfico.
+const mapaDisponivel = ref(false);
+const carregandoMapa = ref(true);
+const erroMapa = ref(null);
+let promessaMapa = null;
+let dashboardDesmontado = false;
+const controladorMapa = new AbortController();
 
 const canvasNiveis = ref(null);
 const canvasSegmentos = ref(null);
@@ -48,14 +55,119 @@ let consultaMovimento = null;
 let atualizacaoPendente = 0;
 
 // ============================================
-// DADOS DA PLANILHA
+// DADOS DA PLANILHA E DO POSTGRESQL
 // ============================================
 
-const totalClientes = computed(() => store.totalClientes);
-const totalValidos = computed(() => store.totalValidados);
-const totalInvalidos = computed(() => store.totalInvalidados);
-const percentualValido = computed(() => store.percentualValido);
+// Os dados persistidos no PostgreSQL têm prioridade quando existe um lote.
+// Enquanto não houver importação no banco, o Dashboard usa o Pinia local.
+const indicadoresBanco = ref(null);
+const niveisBanco = ref([]);
+const segmentosBanco = ref([]);
+const estadosBanco = ref([]);
+const clientesBanco = ref([]);
+const carregandoBanco = ref(false);
+const erroBanco = ref(null);
+
+const dadosBancoAtivos = computed(
+  () => indicadoresBanco.value?.temDados === true
+);
+
+const temDadosDashboard = computed(
+  () => dadosBancoAtivos.value || store.temDados
+);
+
+async function carregarDadosDashboard() {
+  carregandoBanco.value = true;
+  erroBanco.value = null;
+
+  try {
+    const [
+      respostaIndicadores,
+      respostaNiveis,
+      respostaSegmentos,
+      respostaUFs,
+      respostaClientes
+    ] = await Promise.all([
+      api.get("/dashboard/indicadores"),
+      api.get("/dashboard/clientes/niveis"),
+      api.get("/dashboard/clientes/segmentos"),
+      api.get("/dashboard/clientes/ufs"),
+      api.get("/dashboard/clientes/resumo")
+    ]);
+
+    indicadoresBanco.value = respostaIndicadores.data;
+    niveisBanco.value = Array.isArray(respostaNiveis.data)
+      ? respostaNiveis.data
+      : [];
+    segmentosBanco.value = Array.isArray(respostaSegmentos.data)
+      ? respostaSegmentos.data
+      : [];
+    estadosBanco.value = Array.isArray(respostaUFs.data)
+      ? respostaUFs.data
+      : [];
+    clientesBanco.value = Array.isArray(respostaClientes.data)
+      ? respostaClientes.data
+      : [];
+  } catch (erro) {
+    erroBanco.value = erro;
+    indicadoresBanco.value = null;
+    niveisBanco.value = [];
+    segmentosBanco.value = [];
+    estadosBanco.value = [];
+    clientesBanco.value = [];
+
+    console.error(
+      "[CTI Insights] Não foi possível carregar os dados do PostgreSQL:",
+      erro
+    );
+  } finally {
+    carregandoBanco.value = false;
+  }
+}
+
+const totalClientes = computed(() =>
+  dadosBancoAtivos.value
+    ? Number(indicadoresBanco.value.totalClientes) || 0
+    : store.totalClientes
+);
+
+const totalValidos = computed(() =>
+  dadosBancoAtivos.value
+    ? Number(indicadoresBanco.value.totalValidos) || 0
+    : store.totalValidados
+);
+
+const totalInvalidos = computed(() =>
+  dadosBancoAtivos.value
+    ? Number(indicadoresBanco.value.totalInvalidos) || 0
+    : store.totalInvalidados
+);
+
+const percentualValido = computed(() => {
+  if (!dadosBancoAtivos.value) {
+    return store.percentualValido;
+  }
+
+  if (!totalClientes.value) return 0;
+
+  return Number(
+    ((totalValidos.value / totalClientes.value) * 100).toFixed(1)
+  );
+});
+
 const clientes = computed(() => store.dadosTratados || []);
+
+const nomeArquivoDashboard = computed(() => {
+  if (dadosBancoAtivos.value) {
+    return indicadoresBanco.value.arquivoNome || "Importação registrada";
+  }
+
+  return (
+    store.arquivo?.name ||
+    store.arquivo?.nome ||
+    "Planilha processada localmente"
+  );
+});
 
 const formatarNumero = (valor) =>
   new Intl.NumberFormat("pt-BR").format(Number(valor) || 0);
@@ -140,15 +252,54 @@ function contarPorCampo(campo) {
     );
 }
 
-const niveis = computed(() =>
-  contarPorCampo("nivel_cliente")
-);
+const niveis = computed(() => {
+  if (dadosBancoAtivos.value) {
+    return niveisBanco.value
+      .map((item) => ({
+        nome: texto(item.nome).toUpperCase(),
+        total: Number(item.total) || 0
+      }))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  }
 
-const segmentos = computed(() =>
-  contarPorCampo("segmento")
-);
+  return contarPorCampo("nivel_cliente");
+});
+
+const segmentos = computed(() => {
+  if (dadosBancoAtivos.value) {
+    return segmentosBanco.value
+      .map((item) => ({
+        nome: texto(item.nome).toUpperCase(),
+        total: Number(item.total) || 0
+      }))
+      .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  }
+
+  return contarPorCampo("segmento");
+});
 
 const estados = computed(() => {
+  if (dadosBancoAtivos.value) {
+    return estadosBanco.value
+      .map((item) => {
+        const uf = obterUF(item.uf);
+
+        if (!uf) return null;
+
+        return {
+          uf,
+          nome: nomesUF[uf],
+          total: Number(item.total) || 0
+        };
+      })
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          b.total - a.total ||
+          a.nome.localeCompare(b.nome)
+      );
+  }
+
   const contagem = new Map();
 
   for (const cliente of clientes.value) {
@@ -184,9 +335,13 @@ const totalSegmentos = computed(
     ).length
 );
 
-const clientesResumo = computed(() =>
-  clientes.value.slice(0, 6)
-);
+const clientesResumo = computed(() => {
+  if (dadosBancoAtivos.value) {
+    return clientesBanco.value;
+  }
+
+  return clientes.value.slice(0, 6);
+});
 
 const errosResumo = computed(() =>
   Object.entries(store.tiposErros || {})
@@ -454,7 +609,7 @@ function configuracaoBase() {
 function atualizarGraficos() {
   destruirGraficos();
 
-  if (!store.temDados) return;
+  if (!temDadosDashboard.value) return;
 
   const base = configuracaoBase();
 
@@ -603,60 +758,87 @@ function atualizarGraficos() {
 // MAPA DO BRASIL — ECHARTS
 // ============================================
 
-const regioesMapa = (dadosGeograficosBrasil.features || [])
-  .map((feature) => {
-    const propriedades = feature.properties || {};
+async function carregarMapaBrasil() {
+  if (dashboardDesmontado) return false;
+  if (mapaDisponivel.value) return true;
+  if (promessaMapa) return promessaMapa;
 
-    const candidatos = [
-      propriedades.sigla,
-      propriedades.uf,
-      propriedades.UF,
-      propriedades.abbrev,
-      propriedades.name,
-      propriedades.nome,
-      propriedades.NAME_1,
-      feature.id
-    ];
+  carregandoMapa.value = true;
+  erroMapa.value = null;
 
-    const uf = candidatos
-      .map(obterUF)
-      .find(Boolean);
-
-    if (!uf) return null;
-
-    return {
-      ...feature,
-      properties: {
-        ...propriedades,
-        name: uf
+  promessaMapa = (async () => {
+    try {
+      const resposta = await fetch(mapaBrasilUrl, {
+        signal: controladorMapa.signal
+      });
+      if (!resposta.ok) {
+        throw new Error(`Falha ao carregar o GeoJSON: ${resposta.status}`);
       }
-    };
-  })
-  .filter(Boolean);
+      const dadosGeograficosBrasil = await resposta.json();
+      if (dashboardDesmontado) return false;
+      if (dadosGeograficosBrasil.type !== "FeatureCollection" ||
+          !Array.isArray(dadosGeograficosBrasil.features)) {
+        throw new Error("Estrutura geográfica inválida.");
+      }
 
-const ufsNoMapa = new Set(
-  regioesMapa.map(
-    (feature) => feature.properties.name
-  )
-);
+      const regioesMapa = dadosGeograficosBrasil.features
+        .map((feature) => {
+          const propriedades = feature.properties || {};
 
-const mapaDisponivel =
-  regioesMapa.length === 27 &&
-  ufsNoMapa.size === 27;
+          const candidatos = [
+            propriedades.sigla,
+            propriedades.uf,
+            propriedades.UF,
+            propriedades.abbrev,
+            propriedades.name,
+            propriedades.nome,
+            propriedades.NAME_1,
+            feature.id
+          ];
 
-if (mapaDisponivel) {
-  echarts.registerMap("cti-brasil", {
-    type: "FeatureCollection",
-    features: regioesMapa
-  });
-} else {
-  console.warn(
-    "[CTI Insights] Não foi possível reconhecer as 27 UFs.",
-    {
-      regioes: regioesMapa.length,
-      ufs: [...ufsNoMapa]
+          const uf = candidatos
+            .map(obterUF)
+            .find(Boolean);
+
+          if (!uf) return null;
+
+          return {
+            ...feature,
+            properties: {
+              ...propriedades,
+              name: uf
+            }
+          };
+        })
+        .filter(Boolean);
+
+      const ufsNoMapa = new Set(
+        regioesMapa.map(
+          (feature) => feature.properties.name
+        )
+      );
+
+      if (regioesMapa.length !== 27 || ufsNoMapa.size !== 27) {
+        throw new Error("Não foi possível reconhecer as 27 UFs.");
+      }
+      echarts.registerMap("cti-brasil", {
+        type: "FeatureCollection",
+        features: regioesMapa
+      });
+      mapaDisponivel.value = true;
+      return true;
+    } catch (erro) {
+      if (dashboardDesmontado) return false;
+      mapaDisponivel.value = false;
+      erroMapa.value = "Não foi possível preparar os dados geográficos.";
+      console.error("[CTI Insights] Erro ao carregar o mapa:", erro);
+      return false;
+    } finally {
+      if (!dashboardDesmontado) carregandoMapa.value = false;
+      promessaMapa = null;
     }
-  );
+  })();
+  return promessaMapa;
 }
 
 const dadosMapa = computed(() => {
@@ -710,7 +892,7 @@ function destruirMapa() {
 }
 
 function atualizarMapa() {
-  if (!store.temDados || !mapaDisponivel) {
+  if (!temDadosDashboard.value || !mapaDisponivel.value) {
     destruirMapa();
     return;
   }
@@ -893,25 +1075,28 @@ function atualizarMapa() {
 // ============================================
 
 async function atualizarVisualizacoes() {
+  if (dashboardDesmontado) return;
   const numeroAtualizacao = ++atualizacaoPendente;
 
   destruirGraficos();
-
-  if (!store.temDados) {
+  if (!temDadosDashboard.value) {
     destruirMapa();
     return;
   }
 
   await nextTick();
-
-  if (
-    numeroAtualizacao !== atualizacaoPendente ||
-    !store.temDados
-  ) {
-    return;
-  }
+  if (dashboardDesmontado || numeroAtualizacao !== atualizacaoPendente ||
+      !temDadosDashboard.value) return;
 
   atualizarGraficos();
+  const mapaCarregado = await carregarMapaBrasil();
+  if (dashboardDesmontado || numeroAtualizacao !== atualizacaoPendente ||
+      !temDadosDashboard.value || !mapaCarregado) return;
+
+  await nextTick();
+  if (dashboardDesmontado || numeroAtualizacao !== atualizacaoPendente ||
+      !temDadosDashboard.value) return;
+
   atualizarMapa();
 }
 
@@ -924,13 +1109,18 @@ watch(
     store.dadosTratados,
     store.dadosValidados,
     store.dadosInvalidados,
+    indicadoresBanco.value,
+    niveisBanco.value,
+    segmentosBanco.value,
+    estadosBanco.value,
+    clientesBanco.value,
     movimentoReduzido.value
   ],
   atualizarVisualizacoes,
   { flush: "post" }
 );
 
-onMounted(() => {
+onMounted(async () => {
   consultaMovimento = window.matchMedia(
     "(prefers-reduced-motion: reduce)"
   );
@@ -942,10 +1132,13 @@ onMounted(() => {
     atualizarPreferenciaMovimento
   );
 
-  atualizarVisualizacoes();
+  await carregarDadosDashboard();
+  await atualizarVisualizacoes();
 });
 
 onBeforeUnmount(() => {
+  dashboardDesmontado = true;
+  controladorMapa.abort();
   atualizacaoPendente++;
 
   destruirGraficos();
@@ -981,7 +1174,7 @@ onBeforeUnmount(() => {
     <!-- ESTADO VAZIO -->
     <!-- ===================================== -->
     <section
-      v-if="!store.temDados"
+      v-if="!temDadosDashboard"
       class="rounded-2xl border border-dashed border-cti-border bg-cti-sidebar px-5 py-12 text-center sm:px-8"
     >
       <div
@@ -1032,7 +1225,7 @@ onBeforeUnmount(() => {
           </p>
 
           <p class="truncate font-semibold text-cti-text">
-            {{ store.nomeArquivo }}
+            {{ nomeArquivoDashboard }}
           </p>
         </div>
 
@@ -1330,7 +1523,16 @@ onBeforeUnmount(() => {
             class="mt-4 flex min-w-0 items-center justify-center"
           >
             <div
-              v-if="mapaDisponivel"
+              v-if="carregandoMapa"
+              class="flex h-[340px] w-full flex-col items-center justify-center gap-3 sm:h-[380px] xl:h-[400px]"
+              role="status"
+              aria-live="polite"
+            >
+              <i class="fa-solid fa-spinner animate-spin text-2xl text-cti-cyan motion-reduce:animate-none" aria-hidden="true"></i>
+              <p class="text-sm text-cti-muted">Carregando mapa do Brasil...</p>
+            </div>
+            <div
+              v-else-if="mapaDisponivel"
               ref="elementoMapa"
               class="h-[340px] w-full sm:h-[380px] xl:h-[400px]"
               role="img"
@@ -1341,8 +1543,13 @@ onBeforeUnmount(() => {
               v-else
               class="w-full rounded-xl border border-dashed border-cti-border p-5 text-sm text-cti-muted"
             >
-              Não foi possível carregar o mapa geográfico.
-              Verifique o arquivo brazil-states.geojson.
+              <p>Não foi possível carregar o mapa geográfico.</p>
+              <p v-if="erroMapa" class="mt-2 text-xs">{{ erroMapa }}</p>
+              <button
+                type="button"
+                class="mt-3 font-semibold text-cti-cyan hover:underline"
+                @click="atualizarVisualizacoes"
+              >Tentar novamente</button>
             </div>
           </div>
 

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -40,14 +41,19 @@ public class SignedCsrfTokenRepository
 
     private final byte[] chave;
     private final boolean secure;
+    private final String sameSite;
 
     private final SecureRandom random =
         new SecureRandom();
 
     public SignedCsrfTokenRepository(
             AppProperties props,
+
             @Value("${app.auth.cookie-secure:false}")
-            boolean secure) {
+            boolean secure,
+
+            @Value("${app.auth.cookie-same-site:Lax}")
+            String sameSite) {
 
         String segredo = props.jwt().secret();
 
@@ -57,18 +63,40 @@ public class SignedCsrfTokenRepository
             );
         }
 
-        this.chave = segredo
-            .getBytes(StandardCharsets.UTF_8)
-            .clone();
+        byte[] segredoBase =
+            segredo.getBytes(StandardCharsets.UTF_8);
 
-        if (chave.length < 32) {
+        if (segredoBase.length < 32) {
             throw new IllegalStateException(
                 "JWT_SECRET precisa ter pelo menos 32 bytes."
             );
         }
 
+        // Deriva uma chave exclusiva para o CSRF.
+        this.chave = derivarChaveCsrf(segredoBase);
+
+        if (!"Lax".equals(sameSite)
+                && !"Strict".equals(sameSite)
+                && !"None".equals(sameSite)) {
+
+            throw new IllegalStateException(
+                "SameSite deve ser Lax, Strict ou None."
+            );
+        }
+
+        if ("None".equals(sameSite) && !secure) {
+            throw new IllegalStateException(
+                "SameSite=None exige cookie Secure."
+            );
+        }
+
         this.secure = secure;
+        this.sameSite = sameSite;
     }
+
+    // ======================================================
+    // GERAÇÃO DO TOKEN
+    // ======================================================
 
     @Override
     public CsrfToken generateToken(
@@ -89,18 +117,31 @@ public class SignedCsrfTokenRepository
         }
 
         String nonce = gerarAleatorio();
-        String assinatura = assinar(vinculo, nonce);
+
+        String assinatura = assinar(
+            vinculo,
+            nonce
+        );
 
         return criarToken(
             nonce + "." + assinatura
         );
     }
 
+    // ======================================================
+    // ARMAZENAMENTO DOS COOKIES
+    // ======================================================
+
     @Override
     public void saveToken(
             CsrfToken csrfToken,
             HttpServletRequest request,
             HttpServletResponse response) {
+
+        response.setHeader(
+            HttpHeaders.CACHE_CONTROL,
+            "no-store"
+        );
 
         if (csrfToken == null) {
 
@@ -116,6 +157,10 @@ public class SignedCsrfTokenRepository
                 "/api"
             );
 
+            request.removeAttribute(
+                ATRIBUTO_NOVO_VINCULO
+            );
+
             return;
         }
 
@@ -129,8 +174,7 @@ public class SignedCsrfTokenRepository
                 response,
                 BIND_COOKIE,
                 valor,
-                "/api",
-                true
+                "/api"
             );
         }
 
@@ -138,10 +182,13 @@ public class SignedCsrfTokenRepository
             response,
             CSRF_COOKIE,
             csrfToken.getToken(),
-            "/",
-            true
+            "/"
         );
     }
+
+    // ======================================================
+    // VALIDAÇÃO DO TOKEN
+    // ======================================================
 
     @Override
     public CsrfToken loadToken(
@@ -165,8 +212,9 @@ public class SignedCsrfTokenRepository
         String[] partes = valor.split("\\.", -1);
 
         if (partes.length != 2
-                || partes[0].isBlank()
-                || partes[1].isBlank()) {
+                || !formatoAleatorioValido(partes[0])
+                || !formatoAleatorioValido(partes[1])) {
+
             return null;
         }
 
@@ -201,8 +249,10 @@ public class SignedCsrfTokenRepository
         );
     }
 
-    // O CSRF utiliza um vínculo aleatório próprio,
-    // independente do JWT de autenticação.
+    // ======================================================
+    // VÍNCULO DO TOKEN CSRF
+    // ======================================================
+
     private String obterVinculo(
             HttpServletRequest request) {
 
@@ -211,11 +261,18 @@ public class SignedCsrfTokenRepository
             BIND_COOKIE
         );
 
-        if (vinculo == null || vinculo.isBlank()) {
+        if (!formatoAleatorioValido(vinculo)) {
             return null;
         }
 
         return "ANON:" + vinculo;
+    }
+
+    private static boolean formatoAleatorioValido(
+            String valor) {
+
+        return valor != null
+            && valor.matches("[A-Za-z0-9_-]{43}");
     }
 
     private String gerarAleatorio() {
@@ -229,11 +286,50 @@ public class SignedCsrfTokenRepository
             .encodeToString(bytes);
     }
 
+    // ======================================================
+    // DERIVAÇÃO DA CHAVE CRIPTOGRÁFICA
+    // ======================================================
+
+    private static byte[] derivarChaveCsrf(
+            byte[] segredoBase) {
+
+        try {
+
+            Mac mac = Mac.getInstance(
+                "HmacSHA256"
+            );
+
+            mac.init(
+                new SecretKeySpec(
+                    segredoBase,
+                    "HmacSHA256"
+                )
+            );
+
+            return mac.doFinal(
+                "CTI-INSIGHTS:CSRF:V1"
+                    .getBytes(StandardCharsets.UTF_8)
+            );
+
+        } catch (GeneralSecurityException e) {
+
+            throw new IllegalStateException(
+                "Falha ao derivar chave CSRF.",
+                e
+            );
+        }
+    }
+
+    // ======================================================
+    // ASSINATURA HMAC
+    // ======================================================
+
     private String assinar(
             String vinculo,
             String nonce) {
 
         try {
+
             Mac mac = Mac.getInstance(
                 "HmacSHA256"
             );
@@ -254,7 +350,7 @@ public class SignedCsrfTokenRepository
                 .withoutPadding()
                 .encodeToString(assinatura);
 
-        } catch (Exception e) {
+        } catch (GeneralSecurityException e) {
 
             throw new IllegalStateException(
                 "Falha ao gerar assinatura CSRF.",
@@ -262,6 +358,10 @@ public class SignedCsrfTokenRepository
             );
         }
     }
+
+    // ======================================================
+    // LEITURA SEGURA DOS COOKIES
+    // ======================================================
 
     private static String cookie(
             HttpServletRequest request,
@@ -284,9 +384,11 @@ public class SignedCsrfTokenRepository
                 if (valor == null
                         || valor.isBlank()
                         || valor.length() > MAX_VINCULO) {
+
                     return null;
                 }
 
+                // Rejeita cookies duplicados.
                 if (encontrado != null) {
                     return null;
                 }
@@ -298,18 +400,21 @@ public class SignedCsrfTokenRepository
         return encontrado;
     }
 
+    // ======================================================
+    // CRIAÇÃO DOS COOKIES
+    // ======================================================
+
     private void adicionarCookie(
             HttpServletResponse response,
             String nome,
             String valor,
-            String caminho,
-            boolean httpOnly) {
+            String caminho) {
 
         ResponseCookie cookie = ResponseCookie
             .from(nome, valor)
-            .httpOnly(httpOnly)
+            .httpOnly(true)
             .secure(secure)
-            .sameSite("Lax")
+            .sameSite(sameSite)
             .path(caminho)
             .maxAge(DURACAO_COOKIE)
             .build();
@@ -320,6 +425,10 @@ public class SignedCsrfTokenRepository
         );
     }
 
+    // ======================================================
+    // REMOÇÃO DOS COOKIES
+    // ======================================================
+
     private void removerCookie(
             HttpServletResponse response,
             String nome,
@@ -329,7 +438,7 @@ public class SignedCsrfTokenRepository
             .from(nome, "")
             .httpOnly(true)
             .secure(secure)
-            .sameSite("Lax")
+            .sameSite(sameSite)
             .path(caminho)
             .maxAge(Duration.ZERO)
             .build();

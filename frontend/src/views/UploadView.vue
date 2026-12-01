@@ -1,12 +1,8 @@
 <template>
   <div class="space-y-6 text-cti-text">
-    <!-- Cabeçalho -->
     <header class="mb-6">
       <div class="mb-2 flex items-center gap-2 text-sm text-cti-cyan">
-        <i
-          class="fa-solid fa-cloud-arrow-up"
-          aria-hidden="true"
-        ></i>
+        <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
         <span>Importação de dados</span>
       </div>
 
@@ -19,7 +15,6 @@
       </p>
     </header>
 
-    <!-- Área de upload -->
     <section
       class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 shadow-lg shadow-black/10 sm:p-7"
     >
@@ -27,10 +22,7 @@
         <div
           class="flex h-11 w-11 items-center justify-center rounded-xl bg-cti-cyan/10 text-cti-cyan"
         >
-          <i
-            class="fa-solid fa-file-excel text-xl"
-            aria-hidden="true"
-          ></i>
+          <i class="fa-solid fa-file-excel text-xl" aria-hidden="true"></i>
         </div>
 
         <div>
@@ -41,17 +33,19 @@
         </div>
       </div>
 
-      <!-- Seleção por clique ou arrastar e soltar -->
       <label
         @dragenter.prevent="aoArrastarSobre"
         @dragover.prevent="aoArrastarSobre"
         @dragleave.prevent="aoSairDaArea"
         @drop.prevent="aoSoltarArquivo"
         :class="[
-          'flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-4 py-8 text-center transition duration-200',
+          'flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-8 text-center transition duration-200',
+          operacaoEmAndamento
+            ? 'cursor-not-allowed opacity-60'
+            : 'cursor-pointer',
           arrastando
             ? 'border-cti-cyan bg-cti-cyan/10'
-            : 'border-cti-border bg-cti-panel/60 hover:border-cti-cyan hover:bg-cti-cyan/5',
+            : 'border-cti-border bg-cti-panel/60 hover:border-cti-cyan hover:bg-cti-cyan/5'
         ]"
       >
         <i
@@ -71,15 +65,11 @@
           Escolha um arquivo salvo no seu computador
         </span>
 
-        <!-- Nome do arquivo selecionado -->
         <span
           v-if="nomeArquivo"
           class="mt-3 max-w-full break-all rounded-lg bg-cti-cyan/10 px-3 py-2 text-sm text-cti-cyan"
         >
-          <i
-            class="fa-solid fa-file-lines mr-2"
-            aria-hidden="true"
-          ></i>
+          <i class="fa-solid fa-file-lines mr-2" aria-hidden="true"></i>
           {{ nomeArquivo }}
         </span>
 
@@ -87,11 +77,11 @@
           type="file"
           accept=".xlsx,.xls,.csv"
           class="sr-only"
+          :disabled="operacaoEmAndamento"
           @change="selecionarArquivo"
         />
       </label>
 
-      <!-- Botão de processamento -->
       <div class="mt-5 flex flex-wrap items-center justify-between gap-4">
         <p class="text-sm text-cti-muted">
           <i
@@ -101,31 +91,141 @@
           Os dados serão analisados pela validação do sistema.
         </p>
 
-        <button
-          type="button"
-          class="inline-flex items-center justify-center gap-2 rounded-xl bg-cti-cyan px-5 py-3 font-semibold text-slate-950 transition duration-200 hover:bg-cti-turquoise hover:shadow-lg hover:shadow-cti-cyan/10 disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="uploadStore.carregando"
-          @click="processarPlanilha"
-        >
+        <div class="flex flex-wrap gap-3">
+          <button
+            type="button"
+            :disabled="operacaoEmAndamento || !uploadStore.arquivo"
+            class="inline-flex items-center justify-center gap-2 rounded-xl bg-cti-cyan px-5 py-3 font-semibold text-slate-950 transition duration-200 hover:bg-cti-turquoise disabled:cursor-not-allowed disabled:opacity-50"
+            @click="processarPlanilha"
+          >
+            <i
+              :class="
+                uploadStore.carregando
+                  ? 'fa-solid fa-spinner animate-spin'
+                  : validacaoConcluida
+                    ? 'fa-solid fa-circle-check'
+                    : 'fa-solid fa-play'
+              "
+              aria-hidden="true"
+            ></i>
+
+            {{
+              uploadStore.carregando
+                ? "Processando..."
+                : validacaoConcluida
+                  ? "Validar novamente"
+                  : "Processar planilha"
+            }}
+          </button>
+
+          <button
+            type="button"
+            :disabled="!uploadStore.podeEnviar || !validacaoConcluida"
+            class="inline-flex items-center justify-center gap-2 rounded-xl bg-green-500 px-5 py-3 font-semibold text-white transition duration-200 hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
+            @click="enviarAoServidor"
+          >
+            <i
+              :class="
+                uploadStore.enviando
+                  ? 'fa-solid fa-spinner animate-spin'
+                  : uploadStore.enviado
+                    ? 'fa-solid fa-circle-check'
+                    : 'fa-solid fa-cloud-arrow-up'
+              "
+              aria-hidden="true"
+            ></i>
+
+            {{
+              uploadStore.enviando
+                ? "Enviando..."
+                : uploadStore.enviado
+                  ? "Enviado com sucesso"
+                  : "Enviar ao servidor"
+            }}
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="validacaoConcluida"
+        role="status"
+        aria-live="polite"
+        class="mt-4 rounded-xl border px-4 py-3 text-sm"
+        :class="
+          uploadStore.totalErros > 0
+            ? 'border-amber-400/20 bg-amber-400/5 text-amber-300'
+            : 'border-green-400/20 bg-green-400/5 text-green-300'
+        "
+      >
+        <p class="font-semibold">
           <i
             :class="
-              uploadStore.carregando
-                ? 'fa-solid fa-spinner animate-spin'
-                : 'fa-solid fa-play'
+              uploadStore.totalErros > 0
+                ? 'fa-solid fa-triangle-exclamation'
+                : 'fa-solid fa-circle-check'
             "
+            class="mr-2"
             aria-hidden="true"
           ></i>
 
           {{
-            uploadStore.carregando
-              ? "Processando..."
-              : "Processar planilha"
+            uploadStore.totalErros > 0
+              ? `Validação concluída com ${uploadStore.totalErros} inconsistência(s).`
+              : "Planilha validada com sucesso!"
           }}
-        </button>
+        </p>
+
+        <p class="mt-2 text-cti-muted">
+          {{
+            uploadStore.totalValidados > 0
+              ? `${uploadStore.totalValidados} registros estão prontos para envio.`
+              : "Nenhum registro válido disponível para envio."
+          }}
+        </p>
+      </div>
+
+      <div
+        v-if="uploadStore.erroEnvio"
+        role="alert"
+        class="mt-4 rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-300"
+      >
+        <i
+          class="fa-solid fa-circle-exclamation mr-2"
+          aria-hidden="true"
+        ></i>
+        {{ uploadStore.erroEnvio }}
+      </div>
+
+      <div
+        v-if="uploadStore.enviado && uploadStore.resultadoServidor"
+        role="status"
+        aria-live="polite"
+        class="mt-4 rounded-xl border border-green-400/30 bg-green-500/10 p-4 text-sm text-green-300"
+      >
+        <p class="font-semibold">
+          <i
+            class="fa-solid fa-circle-check mr-2"
+            aria-hidden="true"
+          ></i>
+          Processamento confirmado pelo servidor!
+        </p>
+
+        <p class="mt-2">
+          Arquivo: {{ uploadStore.resultadoServidor.arquivoNome }}
+        </p>
+
+        <p>
+          Registros válidos:
+          {{ uploadStore.resultadoServidor.linhasValidas }}
+        </p>
+
+        <p>
+          Registros inválidos:
+          {{ uploadStore.resultadoServidor.linhasInvalidas }}
+        </p>
       </div>
     </section>
 
-    <!-- Erros de validação -->
     <section
       v-if="uploadStore.totalErros"
       class="rounded-2xl border border-red-400/20 bg-red-500/5 p-5 sm:p-6"
@@ -143,16 +243,22 @@
 
       <ul class="space-y-2">
         <li
-          v-for="(erro, index) in uploadStore.erros"
+          v-for="(erro, index) in errosPaginados"
           :key="index"
           class="rounded-lg border border-red-400/10 bg-red-500/5 px-4 py-3 text-sm text-cti-text"
         >
           {{ erro }}
         </li>
       </ul>
+
+      <PaginacaoTabela
+        v-model:paginaAtual="paginaErros"
+        v-model:tamanhoPagina="tamanhoErros"
+        :total-itens="uploadStore.erros.length"
+        class="mt-5"
+      />
     </section>
 
-    <!-- Resumo da validação -->
     <section v-if="uploadStore.temDados" class="space-y-4">
       <div>
         <h2 class="text-xl font-bold">Resumo da validação</h2>
@@ -162,197 +268,49 @@
       </div>
 
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <!-- Total de clientes -->
         <article
+          v-for="indicador in indicadores"
+          :key="indicador.titulo"
           class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-cti-cyan/40"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
               <p class="text-sm text-cti-muted">
-                Total de clientes
+                {{ indicador.titulo }}
               </p>
 
-              <strong class="mt-3 block text-3xl font-bold">
-                {{ uploadStore.totalClientes }}
+              <strong
+                class="mt-3 block text-3xl font-bold"
+                :class="indicador.cor"
+              >
+                {{ indicador.valor }}
               </strong>
             </div>
 
             <span
               class="flex h-11 w-11 items-center justify-center rounded-xl bg-cti-cyan/10 text-cti-cyan"
             >
-              <i class="fa-solid fa-users" aria-hidden="true"></i>
+              <i :class="indicador.icone" aria-hidden="true"></i>
             </span>
           </div>
 
           <p class="mt-4 text-xs text-cti-muted">
-            Registros identificados na planilha
+            {{ indicador.descricao }}
           </p>
-        </article>
-
-        <!-- Clientes nível A -->
-        <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-cti-cyan/40"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-sm text-cti-muted">
-                Clientes
-              </p>
-
-              <strong
-                class="mt-3 block text-3xl font-bold text-cti-cyan"
-              >
-                {{ uploadStore.clientesNivelA }}
-              </strong>
-            </div>
-
-            <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-cti-cyan/10 text-cti-cyan"
-            >
-              <i class="fa-solid fa-star" aria-hidden="true"></i>
-            </span>
-          </div>
-
-          <p class="mt-4 text-xs text-cti-muted">
-            Clientes classificados no nível A
-          </p>
-        </article>
-
-        <!-- Clientes validados -->
-        <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-green-400/40"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-sm text-cti-muted">
-                Clientes validados
-              </p>
-
-              <strong
-                class="mt-3 block text-3xl font-bold text-green-400"
-              >
-                {{ uploadStore.totalValidados }}
-              </strong>
-            </div>
-
-            <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-green-400/10 text-green-400"
-            >
-              <i
-                class="fa-solid fa-circle-check"
-                aria-hidden="true"
-              ></i>
-            </span>
-          </div>
-
-          <p class="mt-4 text-xs text-cti-muted">
-            Registros sem inconsistências
-          </p>
-        </article>
-
-        <!-- Clientes invalidados -->
-        <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-red-400/40"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-sm text-cti-muted">
-                Clientes invalidados
-              </p>
-
-              <strong
-                class="mt-3 block text-3xl font-bold text-red-400"
-              >
-                {{ uploadStore.totalInvalidados }}
-              </strong>
-            </div>
-
-            <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-red-400/10 text-red-400"
-            >
-              <i
-                class="fa-solid fa-triangle-exclamation"
-                aria-hidden="true"
-              ></i>
-            </span>
-          </div>
-
-          <p class="mt-4 text-xs text-cti-muted">
-            Registros que precisam de correção
-          </p>
-        </article>
-
-        <!-- Percentual válido -->
-        <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-cti-cyan/40"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-sm text-cti-muted">
-                Percentual válido
-              </p>
-
-              <strong
-                class="mt-3 block text-3xl font-bold text-cti-cyan"
-              >
-                {{ uploadStore.percentualValido }}%
-              </strong>
-            </div>
-
-            <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-cti-cyan/10 text-cti-cyan"
-            >
-              <i
-                class="fa-solid fa-chart-pie"
-                aria-hidden="true"
-              ></i>
-            </span>
-          </div>
 
           <div
+            v-if="indicador.percentual"
             class="mt-4 h-2 overflow-hidden rounded-full bg-cti-border"
           >
             <div
               class="h-full rounded-full bg-gradient-to-r from-cti-cyan to-cti-turquoise transition-all duration-500"
-              :style="{
-                width: `${uploadStore.percentualValido}%`
-              }"
+              :style="{ width: `${uploadStore.percentualValido}%` }"
             ></div>
           </div>
-        </article>
-
-        <!-- Total de erros -->
-        <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-amber-400/40"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <p class="text-sm text-cti-muted">
-                Total de erros
-              </p>
-
-              <strong
-                class="mt-3 block text-3xl font-bold text-amber-400"
-              >
-                {{ uploadStore.totalErros }}
-              </strong>
-            </div>
-
-            <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-400/10 text-amber-400"
-            >
-              <i class="fa-solid fa-bug" aria-hidden="true"></i>
-            </span>
-          </div>
-
-          <p class="mt-4 text-xs text-cti-muted">
-            Inconsistências identificadas
-          </p>
         </article>
       </div>
     </section>
 
-    <!-- Clientes invalidados -->
     <section
       v-if="uploadStore.dadosInvalidados.length"
       class="rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
@@ -370,7 +328,7 @@
       <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <article
           v-for="(cliente, index) in clientesInvalidosPaginados"
-          :key="index"
+          :key="`${cliente.codigo_cliente}-${index}`"
           class="rounded-xl border border-cti-border bg-cti-panel p-4"
         >
           <div class="mb-4 flex items-start justify-between gap-3">
@@ -430,9 +388,7 @@
               Erros encontrados
             </p>
 
-            <ul
-              class="list-inside list-disc space-y-1 text-sm text-cti-muted"
-            >
+            <ul class="list-inside list-disc space-y-1 text-sm text-cti-muted">
               <li
                 v-for="(erro, erroIndex) in cliente.erros"
                 :key="erroIndex"
@@ -452,27 +408,20 @@
       />
     </section>
 
-    <!-- Prévia dos dados -->
     <section
       v-if="uploadStore.temDados"
       class="rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
     >
       <div class="mb-5">
-        <h2 class="text-xl font-bold">
-          Prévia dos dados
-        </h2>
+        <h2 class="text-xl font-bold">Prévia dos dados</h2>
 
         <p class="mt-1 text-sm text-cti-muted">
           Confira os registros importados da planilha.
         </p>
       </div>
 
-      <div
-        class="overflow-x-auto rounded-xl border border-cti-border"
-      >
-        <table
-          class="w-full min-w-max border-collapse text-left text-sm"
-        >
+      <div class="overflow-x-auto rounded-xl border border-cti-border">
+        <table class="w-full min-w-max border-collapse text-left text-sm">
           <thead class="bg-cti-panel text-cti-muted">
             <tr>
               <th
@@ -524,16 +473,21 @@ const uploadStore = useUploadStore();
 
 const arrastando = ref(false);
 const nomeArquivo = ref("");
+const validacaoConcluida = ref(false);
 
-// Paginação da prévia dos dados.
 const paginaPrevia = ref(1);
 const tamanhoPrevia = ref(50);
 
-// Paginação dos clientes inválidos.
 const paginaInvalidos = ref(1);
 const tamanhoInvalidos = ref(50);
 
-// Exibe somente os registros da página selecionada.
+const paginaErros = ref(1);
+const tamanhoErros = ref(50);
+
+const operacaoEmAndamento = computed(
+  () => uploadStore.carregando || uploadStore.enviando
+);
+
 const dadosPreviaPaginados = computed(() => {
   const inicio = (paginaPrevia.value - 1) * tamanhoPrevia.value;
 
@@ -553,12 +507,67 @@ const clientesInvalidosPaginados = computed(() => {
   );
 });
 
-// Retorna à primeira página quando uma nova planilha é processada.
+const errosPaginados = computed(() => {
+  const inicio = (paginaErros.value - 1) * tamanhoErros.value;
+
+  return uploadStore.erros.slice(
+    inicio,
+    inicio + tamanhoErros.value
+  );
+});
+
+const indicadores = computed(() => [
+  {
+    titulo: "Total de clientes",
+    valor: uploadStore.totalClientes,
+    descricao: "Registros identificados na planilha",
+    icone: "fa-solid fa-users",
+    cor: "text-cti-text"
+  },
+  {
+    titulo: "Clientes nível A",
+    valor: uploadStore.clientesNivelA,
+    descricao: "Clientes classificados no nível A",
+    icone: "fa-solid fa-star",
+    cor: "text-cti-cyan"
+  },
+  {
+    titulo: "Clientes validados",
+    valor: uploadStore.totalValidados,
+    descricao: "Registros sem inconsistências",
+    icone: "fa-solid fa-circle-check",
+    cor: "text-green-400"
+  },
+  {
+    titulo: "Clientes invalidados",
+    valor: uploadStore.totalInvalidados,
+    descricao: "Registros que precisam de correção",
+    icone: "fa-solid fa-triangle-exclamation",
+    cor: "text-red-400"
+  },
+  {
+    titulo: "Percentual válido",
+    valor: `${uploadStore.percentualValido}%`,
+    descricao: "Proporção de registros aprovados",
+    icone: "fa-solid fa-chart-pie",
+    cor: "text-cti-cyan",
+    percentual: true
+  },
+  {
+    titulo: "Total de erros",
+    valor: uploadStore.totalErros,
+    descricao: "Inconsistências identificadas",
+    icone: "fa-solid fa-bug",
+    cor: "text-amber-400"
+  }
+]);
+
 watch(
   () => uploadStore.dadosTratados,
   () => {
     paginaPrevia.value = 1;
     paginaInvalidos.value = 1;
+    paginaErros.value = 1;
   }
 );
 
@@ -572,38 +581,46 @@ function formatoPermitido(arquivo) {
 }
 
 function recusarArquivo() {
-  // Impede que um arquivo anteriormente selecionado
-  // continue disponível.
+  if (operacaoEmAndamento.value) return;
+
+  validacaoConcluida.value = false;
   uploadStore.selecionarArquivo(null);
   nomeArquivo.value = "";
 
-  // Exibe o aviso na própria tela.
   uploadStore.erros = [
     "Formato de arquivo não permitido. Selecione um arquivo XLSX, XLS ou CSV."
   ];
 
-  uploadStore.statusValidacao =
-    "Formato de arquivo inválido.";
+  uploadStore.statusValidacao = "Formato de arquivo inválido.";
 }
 
-function selecionarArquivo(event) {
-  const arquivo = event.target.files[0];
+function definirArquivo(arquivo) {
+  if (!arquivo || operacaoEmAndamento.value) return;
 
-  if (!arquivo) return;
+  validacaoConcluida.value = false;
 
   if (!formatoPermitido(arquivo)) {
     recusarArquivo();
-  } else {
-    nomeArquivo.value = arquivo.name;
-    uploadStore.selecionarArquivo(arquivo);
+    return;
   }
 
-  // Permite selecionar novamente o mesmo arquivo.
+  nomeArquivo.value = arquivo.name;
+  uploadStore.selecionarArquivo(arquivo);
+}
+
+function selecionarArquivo(event) {
+  const arquivo = event.target.files?.[0];
+
+  definirArquivo(arquivo);
+
   event.target.value = "";
 }
 
 function aoArrastarSobre(event) {
   event.preventDefault();
+
+  if (operacaoEmAndamento.value) return;
+
   arrastando.value = true;
 }
 
@@ -616,24 +633,32 @@ function aoSoltarArquivo(event) {
   event.preventDefault();
   arrastando.value = false;
 
-  const arquivo = event.dataTransfer.files[0];
+  if (operacaoEmAndamento.value) return;
 
-  if (!arquivo) return;
-
-  if (!formatoPermitido(arquivo)) {
-    recusarArquivo();
-    return;
-  }
-
-  nomeArquivo.value = arquivo.name;
-  uploadStore.selecionarArquivo(arquivo);
+  definirArquivo(event.dataTransfer?.files?.[0]);
 }
 
 async function processarPlanilha() {
-  await uploadStore.processarPlanilha();
+  if (operacaoEmAndamento.value) return;
+
+  validacaoConcluida.value = false;
+
+  const sucesso = await uploadStore.processarPlanilha();
+
+  validacaoConcluida.value = sucesso;
 }
 
-// Formata apenas o título exibido, sem alterar a chave original dos dados.
+async function enviarAoServidor() {
+  if (
+    !validacaoConcluida.value ||
+    !uploadStore.podeEnviar
+  ) {
+    return;
+  }
+
+  await uploadStore.enviarValidadas();
+}
+
 function formatarNomeColuna(coluna) {
   const nomesEspeciais = {
     codigo: "Código",
@@ -647,16 +672,16 @@ function formatarNomeColuna(coluna) {
     .split(/\s+/)
     .map((palavra) => {
       const minuscula = palavra.toLowerCase();
+
       return (
         nomesEspeciais[minuscula] ||
-        minuscula.charAt(0).toUpperCase() + minuscula.slice(1)
+        minuscula.charAt(0).toUpperCase() +
+          minuscula.slice(1)
       );
     })
     .join(" ");
 }
 
-
-// Alinha títulos e valores das colunas de classificação e números.
 function classeAlinhamentoColuna(coluna) {
   return [
     "nivel_cliente",
@@ -668,7 +693,6 @@ function classeAlinhamentoColuna(coluna) {
     : "text-left";
 }
 
-// Formatação apenas visual: não altera os dados utilizados na validação.
 const formatadorMoeda = new Intl.NumberFormat("pt-BR", {
   style: "currency",
   currency: "BRL",
@@ -681,26 +705,35 @@ function formatarValorColuna(coluna, valor) {
     return valor;
   }
 
-  if (valor === null || valor === undefined || String(valor).trim() === "") {
+  if (
+    valor === null ||
+    valor === undefined ||
+    String(valor).trim() === ""
+  ) {
     return valor;
   }
 
-  // Aceita números e textos numéricos comuns, sem modificar o valor original.
   let numero;
+
   if (typeof valor === "number") {
     numero = valor;
   } else {
     const texto = String(valor).trim();
+
     if (/^-?\d+(?:[.,]\d+)?$/.test(texto)) {
       numero = Number(texto.replace(",", "."));
     } else if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(texto)) {
-      numero = Number(texto.replace(/\./g, "").replace(",", "."));
+      numero = Number(
+        texto.replace(/\./g, "").replace(",", ".")
+      );
     } else {
       return valor;
     }
   }
 
-  return Number.isFinite(numero) ? formatadorMoeda.format(numero) : valor;
+  return Number.isFinite(numero)
+    ? formatadorMoeda.format(numero)
+    : valor;
 }
 
 const colunas = computed(() => {

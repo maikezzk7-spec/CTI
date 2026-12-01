@@ -1,134 +1,307 @@
-package com.cti.provedor.service;                        // pacote desta classe
-// ============================================================================
-// SIMPLES: O CÉREBRO do upload.
-// Confere o limite de linhas, chama o validador, separa válidas e rejeitadas e envia só as válidas ao Python.
-// Chamado por: UploadController. Devolve ao front as contagens e as rejeitadas.
-// ============================================================================
+package com.cti.provedor.service;
 
-import com.cti.provedor.dto.ClienteDTO;                            // import: o formato de dados ClienteDTO
-import static com.cti.provedor.service.Colunas.*;                                // import estático: usa CODIGO, NOME... direto, sem escrever Colunas.
+import com.cti.provedor.dto.ClienteDTO;
+import static com.cti.provedor.service.Colunas.*;
 
-import com.cti.provedor.config.ApiException;                                    // import: nosso erro com código HTTP
-import com.cti.provedor.config.AppProperties;                                   // import: configurações (limite de linhas)
-import com.cti.provedor.dto.UploadDtos.EnvioValidadasRequest;                // import: formato do JSON que o front envia
-import com.cti.provedor.dto.UploadDtos.LinhaEnvio;                           // import: formato de uma linha enviada
-import com.cti.provedor.service.ClienteValidacaoService.ResultadoLinha;         // import: resultado da validação de uma linha
-import java.util.ArrayList;                                                         // import: lista que cresce
-import java.util.LinkedHashMap;                                                     // import: mapa que mantém a ordem
-import java.util.List;                                                              // import: tipo lista
-import com.fasterxml.jackson.databind.JsonNode;                                     // import: JsonNode = um JSON já lido
-import java.util.Map;                                                               // import: tipo mapa
-import org.springframework.http.HttpStatus;                                         // import: códigos HTTP
-import org.springframework.stereotype.Service;                                      // import: marca como serviço do Spring
+import com.cti.provedor.config.ApiException;
+import com.cti.provedor.config.AppProperties;
+import com.cti.provedor.dto.UploadDtos.EnvioValidadasRequest;
+import com.cti.provedor.dto.UploadDtos.LinhaEnvio;
+import com.cti.provedor.service.ClienteValidacaoService.ResultadoLinha;
 
-@Service                                                                            // serviço do Spring
-public class UploadService {                                                        // REGRA DO UPLOAD: valida e ENCAMINHA ao Python (o Java não grava nada)
-    private final ClienteValidacaoService validacao;                               // validador (as mesmas regras do front)
-    private final AppProperties props;                                              // configurações
-    private final PythonEtlService python;                                          // envia os dados ao Python
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
-    public UploadService(ClienteValidacaoService validacao, AppProperties props, PythonEtlService python) {  // construtor: o Spring entrega as peças
-        this.validacao = validacao;                                                 // guarda o validador
-        this.props = props;                                                         // guarda as configurações
-        this.python = python;                                                       // guarda o enviador ao Python
-    }                                                                               // fecha o bloco
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+/**
+ * Serviço responsável pelo recebimento das linhas
+ * validadas no frontend.
+ *
+ * O backend valida novamente os registros e encaminha
+ * somente as linhas válidas ao serviço Python.
+ *
+ * Níveis de clientes permitidos: A até Z.
+ * Cidade e UF são opcionais.
+ */
+@Service
+public class UploadService {
+
+    private final ClienteValidacaoService validacao;
+    private final AppProperties props;
+    private final PythonEtlService python;
+
+    public UploadService(
+            ClienteValidacaoService validacao,
+            AppProperties props,
+            PythonEtlService python) {
+
+        this.validacao = validacao;
+        this.props = props;
+        this.python = python;
+    }
 
     /**
-     * Recebe SÓ as linhas que o Pinia já validou no navegador (as inválidas nem saem do front).
-     * Mesmo assim o Spring confere tudo de novo: nunca se confia apenas no navegador.
-     * "descartadas" é quantas linhas o front deixou de fora; entra na contagem do lote para o relatório.
+     * Recebe as linhas validadas pelo Pinia.
+     *
+     * O Spring Boot valida novamente todos os registros.
+     * As linhas inválidas não são enviadas ao Python.
      */
-    public Map<String, Object> receberValidadas(EnvioValidadasRequest req) {   // receberValidadas: recebe o JSON do front (ou do Thunder Client)
-        if (req == null || req.linhas() == null || req.linhas().isEmpty()) {        // sem linhas?
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Não há linhas validadas para enviar.");  // erro 400
-        }                                                                           // fecha o bloco
-        if (req.linhas().size() > props.upload().maxLinhas()) {                     // mais linhas que o limite?
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,                 // erro 422
-                    "A planilha passou do limite de " + props.upload().maxLinhas() + " linhas.");  // (continuação da mensagem)
-        }                                                                           // fecha o bloco
-        String nome = nomeSeguro(req.arquivoNome());                                // nome do arquivo sem caracteres perigosos
-        int descartadas = req.descartadas() == null ? 0 : Math.max(0, req.descartadas());  // quantas linhas o front deixou de fora (nunca negativo)
+    public Map<String, Object> receberValidadas(
+            EnvioValidadasRequest req) {
 
-        List<ClienteDTO> brutas = new ArrayList<>(req.linhas().size());             // lista onde vamos colocar as linhas no formato do validador
-        int posicao = 2; // a linha 1 da planilha é o cabeçalho
-        for (LinhaEnvio e : req.linhas()) {                                         // para cada linha recebida
-            Map<String, String> campos = new LinkedHashMap<>();                     // mapa coluna -> texto
-            campos.put(CODIGO, e.codigoCliente());                                  // código do cliente
-            campos.put(NOME, e.nomeCliente());                                      // nome do cliente
-            campos.put(CONSULTOR, e.consultor());                                   // consultor
-            campos.put(SEGMENTO, e.segmento());                                     // segmento
-            campos.put(NIVEL, e.nivelCliente());                                    // nível
-            campos.put(FATURAMENTO, e.faturamentoAnual());                          // faturamento
-            campos.put(SERVICOS, e.servicosContratados());                          // serviços
-            campos.put(DATA, e.dataContratacao());                                  // data
-            campos.put(CIDADE, e.cidade());                                         // cidade
-            campos.put(UF, e.uf());                                                 // uf
-            int numero = e.numeroLinha() == null ? posicao : e.numeroLinha();       // usa o número da linha enviado (ou calcula)
-            brutas.add(new ClienteDTO(numero, campos));                             // guarda a linha na lista
-            posicao++;                                                              // próxima posição
-        }                                                                           // fecha o bloco
-        return registrar(nome, brutas, descartadas);                       // validar de novo e enviar ao Python (o Python grava)
-    }                                                                               // fecha o bloco
+        if (req == null
+                || req.linhas() == null
+                || req.linhas().isEmpty()) {
 
-    /** Valida de novo e ENCAMINHA as linhas válidas ao Python. Linhas com erro só voltam na resposta ("rejeitadas"). */
-    private Map<String, Object> registrar(String nome, List<ClienteDTO> brutas, int descartadas) {  // registrar: valida de novo e envia
-        List<ResultadoLinha> resultado = validacao.validar(brutas);                 // VALIDAÇÃO NO BACKEND: roda as regras em cada linha
+            throw new ApiException(
+                HttpStatus.BAD_REQUEST,
+                "Não há linhas validadas para enviar."
+            );
+        }
 
-        List<Map<String, Object>> validas = new ArrayList<>();                      // linhas válidas: são as que vão ao Python
-        List<String> rejeitadas = new ArrayList<>();                                // linhas com erro: só informadas ao usuário
-        int comAviso = 0;                                                           // quantas linhas válidas têm aviso
-        for (ResultadoLinha r : resultado) {                                        // para cada resultado da validação
-            if (!r.valida()) {                                                      // linha com erro?
-                rejeitadas.add("Linha " + r.numero() + ": " + String.join(" | ", r.erros()));  // guarda a mensagem para o usuário
-                continue;                                                           // não segue para o Python
-            }                                                                       // fecha o bloco
-            if (!r.avisos().isEmpty()) comAviso++;                                  // conta o aviso
-            validas.add(paraPython(r));                                             // monta a linha no formato do Python
-        }                                                                           // fecha o bloco
-        if (validas.isEmpty()) {                                                    // nenhuma linha válida?
-            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,                 // erro 422: nada para enviar
-                    "Nenhuma linha válida. Corrija a planilha e envie novamente.");  // (continuação da mensagem)
-        }                                                                           // fecha o bloco
+        if (req.linhas().size() > props.upload().maxLinhas()) {
 
-        int recebidas = resultado.size() + descartadas;                             // total de linhas da planilha (boas + ruins)
-        int invalidas = rejeitadas.size() + descartadas;                            // total de inválidas (as do Spring + as do front)
-        python.enviar(nome, recebidas, invalidas, comAviso, validas);               // ENCAMINHA ao Python, que cria o lote, calcula e grava (não devolve dados)
-        Map<String, Object> saida = new LinkedHashMap<>();                          // resposta ao front
-        saida.put("arquivoNome", nome);                                             // nome do arquivo
-        saida.put("status", "PROCESSADO");                                          // o Python respondeu 200: gravou
-        saida.put("totalLinhas", recebidas);                                        // total de linhas
-        saida.put("linhasValidas", validas.size());                                 // quantas seguiram ao Python
-        saida.put("linhasInvalidas", invalidas);                                    // quantas não seguiram
-        saida.put("rejeitadas", rejeitadas);                                        // motivos das linhas com erro (só informados, não gravados)
-        return saida;                                                               // devolve ao controller
-    }                                                                               // fecha o bloco
+            throw new ApiException(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "A planilha passou do limite de "
+                    + props.upload().maxLinhas()
+                    + " linhas."
+            );
+        }
 
-    private Map<String, Object> paraPython(ResultadoLinha r) {                    // converte uma linha válida no JSON que o Python espera
-        Map<String, String> v = r.valores();                                        // valores já limpos
-        Map<String, Object> m = new LinkedHashMap<>();                              // mapa campo -> valor (mantém a ordem)
-        m.put("linha", r.numero());                                                 // número da linha no Excel
-        m.put("codigo_cliente", vazioParaNulo(v.get(CODIGO)));                      // código do cliente
-        m.put("nome_cliente", vazioParaNulo(v.get(NOME)));                          // nome do cliente
-        m.put("consultor", vazioParaNulo(v.get(CONSULTOR)));                        // consultor
-        m.put("segmento", vazioParaNulo(v.get(SEGMENTO)));                          // segmento
-        m.put("nivel_cliente", vazioParaNulo(v.get(NIVEL)));                        // nível A, B ou C
-        m.put("faturamento_anual", vazioParaNulo(v.get(FATURAMENTO)));              // faturamento (texto "1850000.00")
-        m.put("servicos_contratados", vazioParaNulo(v.get(SERVICOS)));              // serviços separados por ;
-        m.put("data_contratacao", vazioParaNulo(v.get(DATA)));                      // data aaaa-mm-dd
-        m.put("cidade", vazioParaNulo(v.get(CIDADE)));                              // cidade
-        m.put("uf", vazioParaNulo(v.get(UF)));                                      // UF
-        return m;                                                                   // devolve a linha pronta
-    }                                                                               // fecha o bloco
+        String nome = nomeSeguro(req.arquivoNome());
 
-    private static String vazioParaNulo(String s) {                                 // vazioParaNulo: texto vazio vira nulo no banco
-        return s == null || s.isEmpty() ? null : s;                                 // se é nulo ou vazio, devolve nulo
-    }                                                                               // fecha o bloco
+        int descartadas = req.descartadas() == null
+            ? 0
+            : Math.max(0, req.descartadas());
 
-    /** Remove caminho e caracteres estranhos do nome enviado pelo navegador. */
-    private static String nomeSeguro(String original) {                             // nomeSeguro: limpa o nome do arquivo
-        String nome = original == null ? "planilha" : original.replace('\\', '/');  // troca "\" por "/" para tratar caminhos do Windows
-        nome = nome.substring(nome.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "").strip();  // fica só com o nome, sem pastas nem caracteres de controle
-        if (nome.isEmpty()) nome = "planilha";                                      // se sobrou nada, usa "planilha"
-        return nome.length() > 255 ? nome.substring(nome.length() - 255) : nome;    // limita a 255 caracteres
-    }                                                                               // fecha o bloco
-}                                                                                   // fecha o bloco
+        List<ClienteDTO> brutas =
+            new ArrayList<>(req.linhas().size());
+
+        int posicao = 2;
+
+        for (LinhaEnvio e : req.linhas()) {
+
+            Map<String, String> campos =
+                new LinkedHashMap<>();
+
+            campos.put(CODIGO, e.codigoCliente());
+            campos.put(NOME, e.nomeCliente());
+            campos.put(CONSULTOR, e.consultor());
+            campos.put(SEGMENTO, e.segmento());
+            campos.put(NIVEL, e.nivelCliente());
+            campos.put(FATURAMENTO, e.faturamentoAnual());
+            campos.put(SERVICOS, e.servicosContratados());
+            campos.put(DATA, e.dataContratacao());
+
+            // Campos opcionais.
+            campos.put(CIDADE, e.cidade());
+            campos.put(UF, e.uf());
+
+            int numero = e.numeroLinha() == null
+                ? posicao
+                : e.numeroLinha();
+
+            brutas.add(
+                new ClienteDTO(numero, campos)
+            );
+
+            posicao++;
+        }
+
+        return registrar(
+            nome,
+            brutas,
+            descartadas
+        );
+    }
+
+    /**
+     * Revalida os registros e envia as linhas
+     * aprovadas ao Python.
+     */
+    private Map<String, Object> registrar(
+            String nome,
+            List<ClienteDTO> brutas,
+            int descartadas) {
+
+        List<ResultadoLinha> resultado =
+            validacao.validar(brutas);
+
+        List<Map<String, Object>> validas =
+            new ArrayList<>();
+
+        List<String> rejeitadas =
+            new ArrayList<>();
+
+        int comAviso = 0;
+
+        for (ResultadoLinha r : resultado) {
+
+            if (!r.valida()) {
+
+                rejeitadas.add(
+                    "Linha " + r.numero()
+                    + ": "
+                    + String.join(" | ", r.erros())
+                );
+
+                continue;
+            }
+
+            if (!r.avisos().isEmpty()) {
+                comAviso++;
+            }
+
+            validas.add(paraPython(r));
+        }
+
+        if (validas.isEmpty()) {
+
+            throw new ApiException(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Nenhuma linha válida. Corrija a planilha "
+                    + "e envie novamente."
+            );
+        }
+
+        int recebidas =
+            resultado.size() + descartadas;
+
+        int invalidas =
+            rejeitadas.size() + descartadas;
+
+        // O Python será responsável pela persistência.
+        python.enviar(
+            nome,
+            recebidas,
+            invalidas,
+            comAviso,
+            validas
+        );
+
+        Map<String, Object> saida =
+            new LinkedHashMap<>();
+
+        saida.put("arquivoNome", nome);
+        saida.put("status", "PROCESSADO");
+        saida.put("totalLinhas", recebidas);
+        saida.put("linhasValidas", validas.size());
+        saida.put("linhasInvalidas", invalidas);
+        saida.put("rejeitadas", rejeitadas);
+
+        return saida;
+    }
+
+    /**
+     * Converte uma linha validada para o formato
+     * esperado pelo ETL Python.
+     *
+     * O nível pode ser qualquer letra de A até Z.
+     */
+    private Map<String, Object> paraPython(
+            ResultadoLinha r) {
+
+        Map<String, String> v = r.valores();
+
+        Map<String, Object> m =
+            new LinkedHashMap<>();
+
+        m.put("linha", r.numero());
+
+        m.put(
+            "codigo_cliente",
+            vazioParaNulo(v.get(CODIGO))
+        );
+
+        m.put(
+            "nome_cliente",
+            vazioParaNulo(v.get(NOME))
+        );
+
+        m.put(
+            "consultor",
+            vazioParaNulo(v.get(CONSULTOR))
+        );
+
+        m.put(
+            "segmento",
+            vazioParaNulo(v.get(SEGMENTO))
+        );
+
+        // Aceita níveis A até Z.
+        // A validação ocorre em ClienteValidacaoService.
+        m.put(
+            "nivel_cliente",
+            vazioParaNulo(v.get(NIVEL))
+        );
+
+        m.put(
+            "faturamento_anual",
+            vazioParaNulo(v.get(FATURAMENTO))
+        );
+
+        m.put(
+            "servicos_contratados",
+            vazioParaNulo(v.get(SERVICOS))
+        );
+
+        m.put(
+            "data_contratacao",
+            vazioParaNulo(v.get(DATA))
+        );
+
+        // Campos opcionais.
+        m.put(
+            "cidade",
+            vazioParaNulo(v.get(CIDADE))
+        );
+
+        m.put(
+            "uf",
+            vazioParaNulo(v.get(UF))
+        );
+
+        return m;
+    }
+
+    /**
+     * Converte valores vazios em null.
+     */
+    private static String vazioParaNulo(
+            String s) {
+
+        return s == null || s.isEmpty()
+            ? null
+            : s;
+    }
+
+    /**
+     * Remove caminhos e caracteres de controle
+     * do nome do arquivo.
+     */
+    private static String nomeSeguro(
+            String original) {
+
+        String nome = original == null
+            ? "planilha"
+            : original.replace('\\', '/');
+
+        nome = nome
+            .substring(nome.lastIndexOf('/') + 1)
+            .replaceAll("[\\p{Cntrl}]", "")
+            .strip();
+
+        if (nome.isEmpty()) {
+            nome = "planilha";
+        }
+
+        return nome.length() > 255
+            ? nome.substring(nome.length() - 255)
+            : nome;
+    }
+}
