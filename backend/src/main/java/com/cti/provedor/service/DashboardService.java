@@ -33,7 +33,7 @@ public class DashboardService {
             SELECT
                 l.id AS lote_id,
                 l.arquivo_nome,
-                l.enviado_em,
+                TO_CHAR(l.enviado_em, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS enviado_em,
                 l.status,
                 l.total_linhas,
                 l.linhas_validas,
@@ -197,7 +197,7 @@ public class DashboardService {
             SELECT
                 id,
                 arquivo_nome,
-                enviado_em,
+                TO_CHAR(enviado_em, 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS enviado_em,
                 status,
                 total_linhas,
                 linhas_validas,

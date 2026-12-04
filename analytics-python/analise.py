@@ -13,7 +13,6 @@ from scipy import stats as sp                                                   
 from insights import gerar_insights                                                 # gerar_insights: monta as frases (insights.py)
 from limpeza import ResultadoTransformacao                                          # o resultado da limpeza (limpeza.py)
 
-
 # ------------------------------------------------------------------ utilitários
 def num(x, casas: int | None = 2):                                                  # num: converte para número seguro para JSON
     """Número Python seguro para JSON (NaN/inf viram None)."""
@@ -27,15 +26,12 @@ def num(x, casas: int | None = 2):                                              
         return None                                                                 # devolve None
     return round(f, casas) if casas is not None else f                              # arredonda para 2 casas
 
-
 def _pct(parte, todo) -> float:                                                     # _pct: percentual (parte em relação ao todo)
     return round(100 * parte / todo, 1) if todo else 0.0                            # evita dividir por zero
-
 
 def moda(serie: pd.Series):                                                         # moda: o valor que mais se repete
     m = serie.dropna().mode()                                                       # conta os valores (sem vazios) e pega o mais frequente
     return None if m.empty else m.iloc[0]                                           # devolve o primeiro, ou None se não houver
-
 
 def _resumo_serie(serie: pd.Series) -> dict:                                        # _resumo_serie: calcula as medidas de uma coluna de números
     n = int(serie.size)                                                             # quantidade de itens
@@ -50,7 +46,6 @@ def _resumo_serie(serie: pd.Series) -> dict:                                    
         "q3": num(serie.quantile(0.75)),                                            # 3º quartil (75%)
         "maximo": num(serie.max()),                                                 # maior valor
     }                                                                               # fim do dicionário
-
 
 # ---------------------------------------------------------------------- blocos
 def _agrupar(df: pd.DataFrame, coluna: str, nome: str) -> list[dict]:               # _agrupar: calcula tudo por categoria (segmento, nível ou consultor)
@@ -67,7 +62,6 @@ def _agrupar(df: pd.DataFrame, coluna: str, nome: str) -> list[dict]:           
         })                                                                          # fim do dicionário
     return sorted(saida, key=lambda x: (-x["clientes"], x[nome]))                   # ordena: mais clientes primeiro
 
-
 def _por_mes(df: pd.DataFrame) -> list[dict]:                                       # _por_mes: quantos clientes contrataram em cada mês
     """Meses contínuos, inclusive os sem contratação."""
     if df.empty:                                                                    # tabela vazia
@@ -79,7 +73,6 @@ def _por_mes(df: pd.DataFrame) -> list[dict]:                                   
     return [{"mes": m, "clientes": int(r.clientes), "faturamento": num(r.faturamento), "acumulado": int(acumulado[m])}  # uma linha por mês
             for m, r in por_mes.iterrows()]                                         # (continuação) percorre os meses
 
-
 def _por_servico(df: pd.DataFrame) -> list[dict]:                                   # _por_servico: quantos clientes contrataram cada serviço
     longo = df[["codigo_cliente", "servicos", "faturamento_anual"]].explode("servicos").dropna(subset=["servicos"])  # uma linha por (cliente, serviço)
     total = len(df)                                                                 # total de clientes
@@ -89,7 +82,6 @@ def _por_servico(df: pd.DataFrame) -> list[dict]:                               
              for nome, g in longo.groupby("servicos")]                              # para cada serviço
     return sorted(saida, key=lambda x: (-x["contratos"], x["servico"]))             # ordena: mais contratado primeiro
 
-
 def _correlacao(df: pd.DataFrame) -> dict:                                          # _correlacao: relação entre nº de serviços e faturamento
     x, y = df["qtd_servicos"].astype(float), df["faturamento_anual"].astype(float)  # x = nº de serviços; y = faturamento
     base = {"pearson": None, "p": None, "n": int(len(df)), "spearman": None, "spearmanP": None, "interpretacao": None}  # resultado padrão (sem valores)
@@ -97,11 +89,13 @@ def _correlacao(df: pd.DataFrame) -> dict:                                      
         return base                                                                 # devolve o padrão
     r, p = sp.pearsonr(x, y)                                                        # correlação de Pearson (r e p)
     rho, p_rho = sp.spearmanr(x, y)                                                 # correlação de Spearman
-    forca = "forte" if abs(r) >= 0.7 else "moderada" if abs(r) >= 0.4 else "fraca"  # força: forte, moderada ou fraca
+    forca = "forte" if abs(r) >= 0.7 else "moderada" if abs(r) >= 0.4 else "fraca"
+    interpretacao = ("Correlação linear próxima de zero entre a quantidade de serviços e o faturamento."
+                     if abs(r) < 0.0005 else
+                     f"Correlação {forca} {'positiva' if r > 0 else 'negativa'} entre a quantidade de serviços e o faturamento.")  # força: forte, moderada ou fraca
     base.update({"pearson": num(r, 3), "p": num(p, 6), "spearman": num(rho, 3), "spearmanP": num(p_rho, 6),  # guarda os números
-                 "interpretacao": f"Correlação {forca} {'positiva' if r > 0 else 'negativa'} entre a quantidade de serviços e o faturamento."})  # e a frase explicando
+                 "interpretacao": interpretacao})  # e a frase explicando
     return base                                                                     # devolve o resultado
-
 
 # ---------------------------------------------------------------------- função principal
 def calcular(res: ResultadoTransformacao, linhas_recebidas: int) -> dict:           # calcular: função principal; recebe a limpeza e devolve o JSON
@@ -113,7 +107,7 @@ def calcular(res: ResultadoTransformacao, linhas_recebidas: int) -> dict:       
 
     por_segmento = _agrupar(df, "segmento", "segmento")                             # por segmento
     por_nivel = _agrupar(df.sort_values("nivel_cliente"), "nivel_cliente", "nivel")  # por nível
-    por_nivel.sort(key=lambda x: x["nivel"])  # A -> C
+    por_nivel.sort(key=lambda x: x["nivel"])  # A -> Z
     por_consultor = _agrupar(df, "consultor", "consultor")                          # por consultor
     por_servico = _por_servico(df)                                                  # por serviço
     por_mes = _por_mes(df)                                                          # por mês

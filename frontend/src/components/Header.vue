@@ -147,6 +147,21 @@ const auth = useAuthStore()
 
 // Configuração das páginas
 const paginas = {
+  '/app/dashboard': {
+    titulo: 'Dashboard',
+    descricao: 'Acompanhe os indicadores do sistema.',
+    icone: 'fa-solid fa-chart-pie',
+  },
+  '/app/clientes': {
+    titulo: 'Clientes',
+    descricao: 'Consulte e filtre os clientes da planilha.',
+    icone: 'fa-solid fa-users',
+  },
+  '/app/admin/usuarios': {
+    titulo: 'Gerenciar usuários',
+    descricao: 'Administre os acessos ao sistema.',
+    icone: 'fa-solid fa-users-gear',
+  },
   '/app/upload': {
     titulo: 'Upload de dados',
     descricao: 'Importe e valide suas planilhas.',

@@ -1,5 +1,56 @@
 import * as XLSX from "xlsx";
 
+// ============================================================================
+// CONFIGURAÇÕES E REGRAS DE VALIDAÇÃO
+// ============================================================================
+
+const MAX_LINHAS = 5000;
+
+const LIMITES = {
+  codigo_cliente: 60,
+  nome_cliente: 255,
+  consultor: 120,
+  segmento: 80,
+  nivel_cliente: 20,
+  servicos_contratados: 400,
+  cidade: 120,
+  uf: 10
+};
+
+const OBRIGATORIAS = [
+  "codigo_cliente",
+  "nome_cliente",
+  "consultor",
+  "segmento",
+  "nivel_cliente",
+  "faturamento_anual",
+  "servicos_contratados",
+  "data_contratacao"
+];
+
+const SEGMENTOS = new Map(
+  Object.entries({
+    ind: "Indústria",
+    industria: "Indústria",
+    industrial: "Indústria",
+    com: "Comércio",
+    comercio: "Comércio",
+    serv: "Serviços",
+    servico: "Serviços",
+    servicos: "Serviços",
+    saude: "Saúde",
+    edu: "Educação",
+    educacao: "Educação",
+    tec: "Tecnologia",
+    ti: "Tecnologia",
+    tecnologia: "Tecnologia"
+  })
+);
+
+// ============================================================================
+// FUNÇÕES AUXILIARES
+// ============================================================================
+
 // Converte valores para texto sem espaços extras.
 function texto(valor) {
   return valor === null || valor === undefined
@@ -7,15 +58,20 @@ function texto(valor) {
     : String(valor).trim();
 }
 
+// Simplifica textos para comparação.
+function simples(s) {
+  return s
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
 // Converte faturamentos em formatos numéricos e monetários.
 // Valores inválidos permanecem como texto para a validação.
 function converterFaturamento(valorOriginal) {
-  if (
-    valorOriginal === null ||
-    valorOriginal === undefined
-  ) {
-    return "";
-  }
+  if (valorOriginal == null) return "";
 
   if (typeof valorOriginal === "number") {
     return valorOriginal;
@@ -27,67 +83,56 @@ function converterFaturamento(valorOriginal) {
 
   const original = valorOriginal.trim();
 
-  if (original === "") {
-    return "";
-  }
+  if (!original) return "";
 
-  let valor = original.replace(/[\s\u00A0\u202F]/g, "");
-  let negativo = false;
+  let t = original.replace(/^R\$\s*/, "");
 
-  if (valor.startsWith("-")) {
-    negativo = true;
-    valor = valor.slice(1);
-  }
+  // Formato brasileiro.
+  if (/^-?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(t)) {
+    t = t.replace(/\./g, "").replace(",", ".");
 
-  if (/^R\$/i.test(valor)) {
-    valor = valor.slice(2);
-  }
+  // Formato internacional.
+  } else if (
+    /^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(t) &&
+    (
+      t.includes(".") ||
+      (t.match(/,/g) || []).length > 1
+    )
+  ) {
+    t = t.replace(/,/g, "");
 
-  if (valor.startsWith("-") && !negativo) {
-    negativo = true;
-    valor = valor.slice(1);
-  }
+  // Formato inteiro ou decimal simples.
+  } else if (/^-?\d+(?:[.,]\d+)?$/.test(t)) {
+    t = t.replace(",", ".");
 
-  if (!/^[0-9.,]+$/.test(valor)) {
-    return original;
-  }
-
-  const formatoInteiro = /^\d+$/;
-  const formatoDecimalVirgula = /^\d+,\d{1,2}$/;
-  const formatoDecimalPonto = /^\d+\.\d{1,2}$/;
-  const formatoBrasil =
-    /^\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?$/;
-  const formatoInternacional =
-    /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/;
-
-  let normalizado;
-
-  if (formatoInteiro.test(valor)) {
-    normalizado = valor;
-  } else if (formatoDecimalVirgula.test(valor)) {
-    normalizado = valor.replace(",", ".");
-  } else if (formatoDecimalPonto.test(valor)) {
-    normalizado = valor;
-  } else if (formatoBrasil.test(valor)) {
-    normalizado = valor
-      .replace(/\./g, "")
-      .replace(",", ".");
-  } else if (formatoInternacional.test(valor)) {
-    normalizado = valor.replace(/,/g, "");
   } else {
     return original;
   }
 
-  const convertido = Number(normalizado);
+  const n = Number(t);
 
-  if (!Number.isFinite(convertido)) {
-    return original;
-  }
-
-  return negativo ? -convertido : convertido;
+  return Number.isFinite(n) ? n : original;
 }
 
-// Padroniza os dados de cada cliente.
+// Normaliza datas brasileiras e ISO para DD/MM/AAAA.
+function normalizarData(s) {
+  let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+
+  if (m) {
+    return `${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]}`;
+  }
+
+  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+
+  return m
+    ? `${m[3]}/${m[2]}/${m[1]}`
+    : s;
+}
+
+// ============================================================================
+// TRATAMENTO DOS REGISTROS
+// ============================================================================
+
 function tratarLinha(linha) {
   const dados = { ...linha };
 
@@ -114,23 +159,8 @@ function tratarLinha(linha) {
   // Padronização dos segmentos.
   const segmentoOriginal = texto(dados.segmento);
 
-  const segmentoNormalizado = segmentoOriginal
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toUpperCase();
-
-  const mapaSegmentos = {
-    "IND.": "Indústria",
-    INDUSTRIA: "Indústria",
-    COMERCIO: "Comércio",
-    SERVICOS: "Serviços",
-    SAUDE: "Saúde",
-    EDUCACAO: "Educação",
-    TECNOLOGIA: "Tecnologia"
-  };
-
   dados.segmento =
-    mapaSegmentos[segmentoNormalizado] ||
+    SEGMENTOS.get(simples(segmentoOriginal)) ??
     segmentoOriginal;
 
   // Conversão dinâmica do faturamento anual.
@@ -150,6 +180,7 @@ function tratarLinha(linha) {
     const ano = data.getFullYear();
 
     dados.data_contratacao = `${dia}/${mes}/${ano}`;
+
   } else if (
     typeof data === "number" &&
     Number.isFinite(data)
@@ -163,14 +194,20 @@ function tratarLinha(linha) {
 
       dados.data_contratacao = `${dia}/${mes}/${ano}`;
     }
+
   } else {
-    dados.data_contratacao = texto(data);
+    dados.data_contratacao = normalizarData(
+      texto(data)
+    );
   }
 
   return dados;
 }
 
-// Valida todos os registros tratados.
+// ============================================================================
+// VALIDAÇÃO DOS REGISTROS
+// ============================================================================
+
 function validarDados(dadosTratados) {
   const dadosValidados = [];
   const dadosInvalidados = [];
@@ -194,7 +231,8 @@ function validarDados(dadosTratados) {
   ];
 
   dadosTratados.forEach((linha, index) => {
-    const numeroLinha = index + 2;
+    const numeroLinha = linha.linhaPlanilha ?? index + 2;
+
     const errosLinha = [];
     const detalhesLinha = [];
 
@@ -218,7 +256,10 @@ function validarDados(dadosTratados) {
         (tiposErros[tipo] || 0) + 1;
     }
 
-    // 1. Verifica os campos obrigatórios.
+    // ========================================================================
+    // 1. CAMPOS OBRIGATÓRIOS
+    // ========================================================================
+
     camposObrigatorios.forEach(([campo, nomeCampo]) => {
       const valor = linha[campo];
 
@@ -235,7 +276,76 @@ function validarDados(dadosTratados) {
       }
     });
 
-    // 2. Valida os níveis A até Z.
+    // ========================================================================
+    // 2. LIMITES DE CARACTERES
+    // ========================================================================
+
+    for (const [campo, max] of Object.entries(LIMITES)) {
+      if (texto(linha[campo]).length > max) {
+        registrarErro(
+          campo,
+          "Tamanho excedido",
+          `Limite de ${max} caracteres.`
+        );
+      }
+    }
+
+    // ========================================================================
+    // 3. FORMATO DO CÓDIGO DO CLIENTE
+    // ========================================================================
+
+    if (
+      linha.codigo_cliente &&
+      !/^[A-Za-z0-9_-]{1,60}$/.test(linha.codigo_cliente)
+    ) {
+      registrarErro(
+        "Código do cliente",
+        "Código inválido",
+        "Use letras ASCII, números, - ou _."
+      );
+    }
+
+    // ========================================================================
+    // 4. SEGMENTO
+    // ========================================================================
+
+    if (
+      linha.segmento &&
+      !SEGMENTOS.has(simples(linha.segmento))
+    ) {
+      registrarErro(
+        "Segmento",
+        "Segmento inválido",
+        "Segmento não reconhecido."
+      );
+    }
+
+    // ========================================================================
+    // 5. SERVIÇOS CONTRATADOS
+    // ========================================================================
+
+    if (linha.servicos_contratados) {
+      const servicos = linha.servicos_contratados
+        .split(";")
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      if (
+        !servicos.length ||
+        servicos.some(s => s.length > 120)
+      ) {
+        registrarErro(
+          "Serviços contratados",
+          "Serviço inválido",
+          "Informe serviços de até 120 caracteres cada."
+        );
+      }
+    }
+
+    // ========================================================================
+    // 6. NÍVEIS A ATÉ Z
+    // ========================================================================
+
     if (
       linha.nivel_cliente &&
       !/^[A-Z]$/.test(linha.nivel_cliente)
@@ -247,7 +357,10 @@ function validarDados(dadosTratados) {
       );
     }
 
-    // 3. Verifica códigos duplicados.
+    // ========================================================================
+    // 7. CÓDIGOS DUPLICADOS
+    // ========================================================================
+
     const codigo = String(
       linha.codigo_cliente || ""
     )
@@ -266,7 +379,10 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // 4. Valida o faturamento anual.
+    // ========================================================================
+    // 8. FATURAMENTO ANUAL
+    // ========================================================================
+
     const faturamento = linha.faturamento_anual;
 
     if (
@@ -283,6 +399,17 @@ function validarDados(dadosTratados) {
           "Faturamento inválido",
           "O faturamento deve ser um número válido."
         );
+
+      } else if (
+        faturamento >= 1e12 ||
+        Number(faturamento.toFixed(2)) >= 1e12
+      ) {
+        registrarErro(
+          "Faturamento anual",
+          "Faturamento inválido",
+          "Valor acima do permitido."
+        );
+
       } else if (faturamento < 0) {
         registrarErro(
           "Faturamento anual",
@@ -292,7 +419,10 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // 5. Valida a data de contratação.
+    // ========================================================================
+    // 9. DATA DE CONTRATAÇÃO
+    // ========================================================================
+
     const data = String(
       linha.data_contratacao || ""
     ).trim();
@@ -307,9 +437,14 @@ function validarDados(dadosTratados) {
         const mes = Number(correspondencia[2]);
         const ano = Number(correspondencia[3]);
 
-        const dataTeste = new Date(ano, mes - 1, dia);
+        const dataTeste = new Date(
+          ano,
+          mes - 1,
+          dia
+        );
 
         const dataValida =
+          ano >= 1990 &&
           dataTeste.getFullYear() === ano &&
           dataTeste.getMonth() === mes - 1 &&
           dataTeste.getDate() === dia;
@@ -321,6 +456,7 @@ function validarDados(dadosTratados) {
             "A data informada não existe no calendário."
           );
         }
+
       } else {
         registrarErro(
           "Data de contratação",
@@ -330,8 +466,10 @@ function validarDados(dadosTratados) {
       }
     }
 
-    // 6. UF opcional.
-    // Quando preenchida, deve conter duas letras.
+    // ========================================================================
+    // 10. UF OPCIONAL
+    // ========================================================================
+
     if (
       linha.uf &&
       !/^[A-Z]{2}$/.test(linha.uf)
@@ -343,9 +481,13 @@ function validarDados(dadosTratados) {
       );
     }
 
-    // 7. Separa os registros válidos dos inválidos.
+    // ========================================================================
+    // 11. SEPARAÇÃO DOS REGISTROS
+    // ========================================================================
+
     if (errosLinha.length === 0) {
       dadosValidados.push(linha);
+
     } else {
       dadosInvalidados.push({
         ...linha,
@@ -371,7 +513,10 @@ function validarDados(dadosTratados) {
   };
 }
 
-// Lê e processa a planilha no Worker.
+// ============================================================================
+// PROCESSAMENTO DA PLANILHA
+// ============================================================================
+
 function processarPlanilha(buffer) {
   const workbook = XLSX.read(buffer, {
     type: "array",
@@ -405,6 +550,7 @@ function processarPlanilha(buffer) {
     }
   );
 
+  // Verifica se existem registros.
   if (linhas.length === 0) {
     return {
       sucesso: false,
@@ -413,10 +559,43 @@ function processarPlanilha(buffer) {
     };
   }
 
-  const dadosOriginais = linhas;
-  const dadosTratados = linhas.map(tratarLinha);
+  // Limite sincronizado com Java e Python.
+  if (linhas.length > MAX_LINHAS) {
+    return {
+      sucesso: false,
+      mensagem: `Limite de ${MAX_LINHAS} registros excedido.`,
+      statusValidacao: "Quantidade de registros excedida."
+    };
+  }
 
-  const resultadoValidacao = validarDados(dadosTratados);
+  // Verifica os cabeçalhos obrigatórios.
+  const cabecalhos = Object.keys(linhas[0]);
+
+  const faltantes = OBRIGATORIAS.filter(
+    c => !cabecalhos.includes(c)
+  );
+
+  if (faltantes.length) {
+    return {
+      sucesso: false,
+      mensagem: `Colunas obrigatórias ausentes: ${faltantes.join(", ")}`,
+      statusValidacao: "Cabeçalhos inválidos."
+    };
+  }
+
+  // Preserva a numeração original das linhas da planilha.
+  const dadosOriginais = linhas.map((linha, i) => ({
+    ...linha,
+    linhaPlanilha: Number.isInteger(linha.__rowNum__)
+      ? linha.__rowNum__ + 1
+      : i + 2
+  }));
+
+  const dadosTratados = dadosOriginais.map(tratarLinha);
+
+  const resultadoValidacao = validarDados(
+    dadosTratados
+  );
 
   return {
     sucesso: true,
@@ -426,7 +605,10 @@ function processarPlanilha(buffer) {
   };
 }
 
-// Comunicação com a aplicação Vue/Pinia.
+// ============================================================================
+// COMUNICAÇÃO COM VUE/PINIA
+// ============================================================================
+
 self.onmessage = (evento) => {
   const { tipo, buffer } = evento.data ?? {};
 
@@ -456,6 +638,7 @@ self.onmessage = (evento) => {
       tipo: "PROCESSAMENTO_CONCLUIDO",
       resultado
     });
+
   } catch (error) {
     self.postMessage({
       tipo: "ERRO_PROCESSAMENTO",

@@ -23,8 +23,8 @@
       <div
         v-for="(card, index) in indicadores"
         :key="card.titulo"
-        class="card-indicador rounded-2xl border border-white/10 bg-[#18263E] p-4"
-        :style="{ animationDelay: `${index * 90}ms` }"
+        class="card-indicador rounded-2xl border border-white/10 bg-cti-sidebar p-4"
+        :style="{ animationDelay: `${index * 90}ms`, '--indicador-cor': card.corHover }"
       >
         <div class="flex items-start justify-between gap-3">
           <p class="pt-1 text-sm text-slate-400">
@@ -54,7 +54,7 @@
 
     <!-- LISTAGEM -->
     <section
-      class="overflow-hidden rounded-2xl border border-white/10 bg-[#18263E]"
+      class="overflow-hidden rounded-2xl border border-white/10 bg-cti-sidebar"
     >
       <div class="border-b border-white/10 p-5 sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -332,7 +332,7 @@
 
     <!-- PAINEL DE DETALHES DA CONTA -->
     <div v-if="usuarioDetalhes" class="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4" role="presentation" @click.self="fecharDetalhes">
-      <section role="dialog" aria-modal="true" aria-labelledby="titulo-detalhes" class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-cyan-500/20 bg-[#18263E] text-white shadow-2xl shadow-black/50">
+      <section role="dialog" aria-modal="true" aria-labelledby="titulo-detalhes" class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-cyan-500/20 bg-cti-sidebar text-white shadow-2xl shadow-black/50">
         <div class="relative shrink-0 border-b border-white/10 bg-gradient-to-br from-[#101D32] to-[#164E63]/50 px-6 pb-6 pt-7 sm:px-8">
           <button type="button" aria-label="Fechar detalhes" class="absolute right-5 top-5 rounded-lg p-2 text-slate-300 transition hover:bg-white/10 hover:text-white" @click="fecharDetalhes"><i class="fa-solid fa-xmark"></i></button>
           <p class="mb-5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300"><i class="fa-solid fa-id-card mr-2"></i>Detalhes da conta</p>
@@ -395,7 +395,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-confirmacao"
-        class="w-full max-w-md rounded-2xl border border-white/10 bg-[#18263E] p-6 shadow-2xl"
+        class="w-full max-w-md rounded-2xl border border-white/10 bg-cti-sidebar p-6 shadow-2xl"
       >
         <div
           class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl"
@@ -475,7 +475,7 @@
         aria-modal="true"
         aria-labelledby="titulo-promocao"
         aria-describedby="descricao-promocao"
-        class="w-full max-w-md rounded-2xl border border-white/10 bg-[#18263E] p-6 text-white shadow-2xl"
+        class="w-full max-w-md rounded-2xl border border-white/10 bg-cti-sidebar p-6 text-white shadow-2xl"
       >
         <div class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 text-violet-300">
           <i class="fa-solid fa-user-shield text-xl"></i>
@@ -536,7 +536,7 @@
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-redefinicao"
-        class="w-full max-w-md rounded-2xl border border-white/10 bg-[#18263E] p-6 shadow-2xl"
+        class="w-full max-w-md rounded-2xl border border-white/10 bg-cti-sidebar p-6 shadow-2xl"
       >
         <div
           class="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-500/10 text-cyan-300"
@@ -686,6 +686,7 @@
 </template>
 
 <script setup>
+import { interpretarDataUtc } from "../utils/datas.js";
 import {
   computed,
   nextTick,
@@ -1029,6 +1030,7 @@ const indicadores = computed(() => [
     descricao: 'Contas cadastradas no sistema',
     icone: 'fa-solid fa-users',
     cor: 'text-cyan-400',
+    corHover: '#22D3EE',
     fundo: 'bg-cyan-500/10'
   },
   {
@@ -1039,6 +1041,7 @@ const indicadores = computed(() => [
     descricao: 'Usuários com acesso liberado',
     icone: 'fa-solid fa-circle-check',
     cor: 'text-emerald-400',
+    corHover: '#34D399',
     fundo: 'bg-emerald-500/10'
   },
   {
@@ -1049,6 +1052,7 @@ const indicadores = computed(() => [
     descricao: 'Aguardando aprovação',
     icone: 'fa-solid fa-clock',
     cor: 'text-amber-400',
+    corHover: '#FBBF24',
     fundo: 'bg-amber-500/10'
   },
   {
@@ -1059,6 +1063,7 @@ const indicadores = computed(() => [
     descricao: 'Contas com acesso bloqueado',
     icone: 'fa-solid fa-ban',
     cor: 'text-rose-400',
+    corHover: '#FB7185',
     fundo: 'bg-rose-500/10'
   }
 ])
@@ -1119,13 +1124,14 @@ function iconeStatus(status) {
 function formatarData(data) {
   if (!data) return 'Não informada'
 
-  const convertida = new Date(data)
+  const convertida = interpretarDataUtc(data)
 
-  if (Number.isNaN(convertida.getTime())) {
+  if ((!convertida || Number.isNaN(convertida.getTime()))) {
     return 'Data inválida'
   }
 
   return new Intl.DateTimeFormat('pt-BR', {
+    timeZone: "America/Sao_Paulo",
     day: '2-digit',
     month: '2-digit',
     year: 'numeric'
@@ -1479,23 +1485,23 @@ onUnmounted(() => {
   animation: entrada-card 450ms ease-out both;
 
   transition:
-    transform 220ms ease,
-    border-color 220ms ease,
-    box-shadow 220ms ease;
+    transform 300ms ease,
+    border-color 300ms ease,
+    box-shadow 300ms ease;
 }
 
 .card-indicador:hover {
-  transform: translateY(-5px);
-  border-color: rgba(34, 211, 238, 0.35);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.18);
+  transform: translateY(-2px);
+  border-color: var(--indicador-cor);
+  box-shadow: 0 8px 22px -16px var(--indicador-cor);
 }
 
 .icone-indicador {
-  transition: transform 220ms ease;
+  transition: transform 300ms ease;
 }
 
 .card-indicador:hover .icone-indicador {
-  transform: scale(1.1);
+  transform: none;
 }
 
 @keyframes entrada-card {

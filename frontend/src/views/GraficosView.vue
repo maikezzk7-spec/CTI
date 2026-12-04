@@ -63,7 +63,7 @@
         aria-label="Resumo dos indicadores"
       >
         <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition-colors hover:border-cti-cyan/50"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover" style="--indicador-cor: #22D3EE"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
@@ -84,7 +84,7 @@
         </article>
 
         <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition-colors hover:border-green-400/50"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover" style="--indicador-cor: #34D399"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
@@ -105,7 +105,7 @@
         </article>
 
         <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition-colors hover:border-red-400/50"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover" style="--indicador-cor: #F87171"
         >
           <div>
             <p class="text-sm text-cti-muted">Registros inválidos</p>
@@ -120,7 +120,7 @@
         </article>
 
         <article
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition-colors hover:border-amber-400/50"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover" style="--indicador-cor: #FBBF24"
         >
           <div>
             <p class="text-sm text-cti-muted">Total de erros</p>
@@ -177,7 +177,7 @@
         <div class="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
           <!-- Segmentos -->
           <article
-            class="min-w-0 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
           >
             <div class="mb-5">
               <h3 class="font-semibold">Clientes por segmento</h3>
@@ -203,7 +203,7 @@
 
           <!-- Níveis A até Z -->
           <article
-            class="min-w-0 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
           >
             <div class="mb-5">
               <h3 class="font-semibold">Clientes por nível</h3>
@@ -231,7 +231,7 @@
 
       <!-- Evolução das contratações -->
       <section
-        class="mb-8 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+        class="mb-8 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6"
       >
         <div class="mb-5">
           <h2 class="font-semibold">Evolução das contratações</h2>
@@ -266,7 +266,7 @@
 
         <div class="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
           <article
-            class="min-w-0 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
           >
             <div class="mb-5">
               <h3 class="font-semibold">
@@ -293,7 +293,7 @@
           </article>
 
           <article
-            class="min-w-0 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
           >
             <div class="mb-5">
               <h3 class="font-semibold">Erros por categoria</h3>

@@ -1,24 +1,64 @@
-"""Configuração de conexão com o banco. Lê as variáveis do arquivo .env (pasta analytics-python)."""
-import os                                                      # import: os = lê variáveis de ambiente
-from pathlib import Path                                       # import: Path = trabalha com caminhos de arquivos
+"""Configuração segura da conexão PostgreSQL do CTI Insights."""
 
-from dotenv import load_dotenv                                 # import: load_dotenv lê o arquivo .env
-from sqlalchemy.engine import URL                              # import: URL monta o endereço do banco
+import os
+from pathlib import Path
 
-load_dotenv(Path(__file__).resolve().parent / ".env")   # lê o arquivo .env que está na pasta analytics-python
+from dotenv import load_dotenv
+from sqlalchemy.engine import URL
+
+# Carrega o .env da pasta analytics-python.
+CAMINHO_ENV = Path(__file__).resolve().parent / ".env"
+load_dotenv(CAMINHO_ENV)
 
 
-def database_url() -> URL:                                     # função: devolve o endereço de conexão com o banco
-    """Monta o endereço do banco com as variáveis DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD e DB_SSLMODE.
+def variavel_obrigatoria(nome: str) -> str:
+    """Lê uma variável obrigatória sem expor seu valor."""
+    valor = os.getenv(nome, "").strip()
 
-    Se o .env não existir, usa os dados do Neon escritos abaixo (o mesmo banco do backend Java).
-    """
-    return URL.create(                                         # monta o endereço do PostgreSQL
-        "postgresql+psycopg",                                  # driver: psycopg (conversa com o PostgreSQL)
-        username=os.getenv("DB_USER", "neondb_owner"),         # usuário do Neon
-        password=os.getenv("DB_PASSWORD", "npg_j5YScNHmB0ZL"), # senha do Neon
-        host=os.getenv("DB_HOST", "ep-wandering-grass-b6xvbwze.c-2.sa-east-1.aws.neon.tech"),  # servidor do Neon
-        port=int(os.getenv("DB_PORT", "5432")),                # porta padrão do PostgreSQL
-        database=os.getenv("DB_NAME", "neondb"),               # nome do banco no Neon
-        query={"sslmode": os.getenv("DB_SSLMODE", "require")}, # sslmode=require: o Neon exige conexão criptografada
-    )                                                          # fecha o bloco
+    if not valor:
+        raise RuntimeError(
+            f"Configuração ausente: {nome}. "
+            "Verifique o arquivo analytics-python/.env."
+        )
+
+    return valor
+
+
+def database_url() -> URL:
+    """Monta a conexão PostgreSQL usando somente variáveis de ambiente."""
+
+    host = variavel_obrigatoria("DB_HOST")
+    usuario = variavel_obrigatoria("DB_USER")
+    senha = variavel_obrigatoria("DB_PASSWORD")
+    banco = variavel_obrigatoria("DB_NAME")
+
+    porta_texto = os.getenv("DB_PORT", "5432").strip()
+
+    try:
+        porta = int(porta_texto)
+    except ValueError as erro:
+        raise RuntimeError(
+            "DB_PORT deve ser um número inteiro."
+        ) from erro
+
+    if not 1 <= porta <= 65535:
+        raise RuntimeError(
+            "DB_PORT deve estar entre 1 e 65535."
+        )
+
+    sslmode = os.getenv("DB_SSLMODE", "require").strip()
+
+    if sslmode not in {"require", "verify-ca", "verify-full"}:
+        raise RuntimeError(
+            "DB_SSLMODE deve ser require, verify-ca ou verify-full."
+        )
+
+    return URL.create(
+        drivername="postgresql+psycopg",
+        username=usuario,
+        password=senha,
+        host=host,
+        port=porta,
+        database=banco,
+        query={"sslmode": sslmode},
+    )

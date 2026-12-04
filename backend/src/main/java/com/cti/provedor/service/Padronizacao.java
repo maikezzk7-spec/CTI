@@ -16,6 +16,9 @@ public final class Padronizacao {                                               
 
     private static final Map<String, String> SEGMENTOS = Map.ofEntries(             // mapa: texto simplificado -> nome oficial do segmento
             Map.entry("ind", "Indústria"), Map.entry("industria", "Indústria"),     // "ind" e "industria" viram Indústria
+            Map.entry("industrial", "Indústria"), Map.entry("com", "Comércio"),
+            Map.entry("serv", "Serviços"), Map.entry("edu", "Educação"),
+            Map.entry("tec", "Tecnologia"), Map.entry("ti", "Tecnologia"),
             Map.entry("comercio", "Comércio"),                                      // comercio vira Comércio
             Map.entry("servicos", "Serviços"), Map.entry("servico", "Serviços"),    // servicos e servico viram Serviços
             Map.entry("saude", "Saúde"),                                            // saude vira Saúde
@@ -26,13 +29,13 @@ public final class Padronizacao {                                               
 
     /** Sem acento, minúsculo e sem pontuação: "INDÚSTRIA" -> "industria", "IND." -> "ind". */
     static String simples(String texto) {                                           // simples: tira acento, deixa minúsculo e sem pontuação
-        String semAcento = Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");  // separa o acento da letra e apaga o acento
+        String semAcento = Normalizer.normalize(texto, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "");  // separa o acento da letra e apaga o acento
         return semAcento.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim();  // minúsculo, só letras/números, sem espaços nas pontas
     }                                                                               // fecha o bloco
 
     /** Nome padronizado do segmento ou null se o valor não for reconhecido. */
     public static String segmento(String texto) {                                   // segmento: devolve o nome oficial ou nulo se não existe
-        return SEGMENTOS.get(simples(texto));                                       // procura no mapa o texto simplificado
+        return texto == null ? null : SEGMENTOS.get(simples(texto));                                       // procura no mapa o texto simplificado
     }                                                                               // fecha o bloco
 
     /** "ANA SOUZA" -> "Ana Souza"; "maria da silva" -> "Maria da Silva". */

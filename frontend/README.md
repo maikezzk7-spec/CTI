@@ -1,4 +1,4 @@
-# CTI Insights
+# CTI Insights — Frontend
 
 **Sistema de Upload, Tratamento, Validação e Visualização de Dados de Clientes**
 
@@ -6,9 +6,13 @@ Projeto desenvolvido na disciplina de **Desenvolvimento Front-end**, do SENAI Ro
 
 ## 1. Objetivo
 
-O CTI Insights é uma aplicação web desenvolvida com Vue 3 que permite importar planilhas de clientes, tratar e padronizar informações, identificar inconsistências e visualizar os resultados por meio de relatórios e gráficos interativos.
+O CTI Insights é uma aplicação web desenvolvida com Vue 3 que permite importar planilhas de clientes, tratar e padronizar informações, identificar inconsistências e visualizar os resultados por meio de dashboards, relatórios e gráficos interativos.
 
-Nesta etapa, o processamento dos dados é realizado no próprio navegador, utilizando Pinia para gerenciamento do estado da aplicação e SheetJS para leitura das planilhas.
+A aplicação realiza o processamento inicial dos registros no navegador, utilizando Web Workers, SheetJS e Pinia.
+
+Os registros aprovados podem ser encaminhados ao backend Spring Boot para uma nova validação, processamento analítico em Python e persistência no Azure PostgreSQL.
+
+O objetivo é transformar dados provenientes de planilhas em informações organizadas, facilitando a análise e a tomada de decisões.
 
 ## 2. Tecnologias utilizadas
 
@@ -16,37 +20,96 @@ Nesta etapa, o processamento dos dados é realizado no próprio navegador, utili
 - **Vite:** ambiente de desenvolvimento e compilação.
 - **Pinia:** gerenciamento do estado global.
 - **SheetJS (XLSX):** leitura de planilhas Excel e CSV.
-- **Vue Router:** navegação entre as páginas.
+- **Vue Router:** gerenciamento de rotas e navegação.
 - **Tailwind CSS:** estilização e responsividade.
 - **Chart.js:** construção dos gráficos interativos.
 - **Font Awesome:** ícones da interface.
+- **Axios:** comunicação HTTP com o backend.
+- **Web Workers:** processamento de planilhas em segundo plano.
+- **JavaScript:** implementação das funcionalidades e regras de validação.
+- **GeoJSON:** representação geográfica dos estados brasileiros.
 
 ## 3. Funcionalidades
+
+### Página inicial
+
+A página inicial apresenta:
+
+- Informações institucionais sobre o CTI Insights.
+- Objetivos e benefícios da plataforma.
+- Apresentação dos recursos disponíveis.
+- Acesso às telas de autenticação.
+
+### Autenticação e cadastro
+
+O sistema permite:
+
+- Cadastro de novos usuários.
+- Autenticação por e-mail e senha.
+- Gerenciamento do estado de autenticação.
+- Controle de acesso às páginas protegidas.
+- Identificação do perfil do usuário.
+- Encerramento da sessão.
+
+### Dashboard
+
+O Dashboard apresenta uma visão geral dos dados, incluindo:
+
+- Total de clientes.
+- Faturamento total.
+- Indicadores financeiros.
+- Distribuição dos clientes por segmento.
+- Distribuição dos clientes por nível.
+- Distribuição geográfica por estado.
+- Resumo dos registros.
+- Gráficos e indicadores interativos.
 
 ### Upload de planilhas
 
 A tela de Upload permite:
 
 - Selecionar ou arrastar arquivos `.xlsx`, `.xls` e `.csv`.
-- Ler os dados da planilha.
+- Verificar o formato e o tamanho dos arquivos.
+- Processar planilhas utilizando Web Workers.
 - Converter os registros em objetos JavaScript.
 - Realizar tratamento e validação.
 - Exibir indicadores e uma prévia dos registros.
+- Identificar problemas encontrados durante a validação.
+- Encaminhar os registros aprovados ao backend.
+
+O limite de tamanho dos arquivos é de 50 MB.
+
+O limite atual de processamento é de 5000 registros por planilha.
 
 ### Tratamento e validação dos dados
 
 O sistema realiza:
 
-- Remoção de espaços desnecessários nas extremidades dos textos.
-- Padronização de segmentos, como Indústria, Comércio e Serviços.
-- Normalização dos níveis de clientes para A, B ou C.
-- Verificação de campos obrigatórios.
-- Identificação de códigos de clientes duplicados.
-- Validação de faturamento numérico e não negativo.
-- Verificação de datas no formato DD/MM/AAAA.
-- Verificação do formato da UF.
+- Remoção de espaços desnecessários.
+- Padronização dos campos de texto.
+- Padronização dos segmentos.
+- Normalização dos níveis de clientes de A até Z.
+- Verificação dos campos obrigatórios.
+- Validação dos códigos dos clientes.
+- Identificação de registros duplicados.
+- Verificação dos limites de caracteres.
+- Validação do faturamento numérico e não negativo.
+- Verificação da validade das datas.
+- Validação do formato da UF.
+- Verificação dos serviços contratados.
 
 Os registros são classificados como válidos ou inválidos de acordo com as inconsistências encontradas.
+
+### Clientes
+
+A tela de Clientes permite:
+
+- Consultar os registros da planilha processada.
+- Pesquisar clientes.
+- Aplicar filtros.
+- Consultar informações individuais.
+- Visualizar os dados de maneira organizada.
+- Navegar entre os registros utilizando paginação.
 
 ### Relatórios
 
@@ -55,49 +118,179 @@ A tela de Relatórios apresenta:
 - Nome do arquivo analisado.
 - Total de registros processados.
 - Quantidade de registros válidos e inválidos.
-- Total de erros identificados.
 - Percentual de registros válidos.
+- Indicadores de validação.
 - Quantidade de erros por categoria.
 - Detalhamento dos erros por linha, campo e descrição.
 - Relação dos registros com inconsistências.
+- Histórico de importações disponibilizado pelo backend.
 
 ### Gráficos
 
 A tela de Gráficos apresenta visualizações interativas de:
 
 - Clientes por segmento.
-- Clientes por nível A, B e C.
+- Clientes por nível.
 - Evolução mensal das contratações.
 - Registros válidos e inválidos.
 - Erros por categoria.
+- Indicadores relacionados aos dados processados.
+
+### Administração de usuários
+
+A área administrativa permite:
+
+- Consultar os usuários cadastrados.
+- Aprovar novas contas.
+- Bloquear usuários.
+- Gerenciar o status das contas.
+- Restringir o acesso administrativo ao perfil ADMIN.
+
+### Perfil do usuário
+
+A tela de Perfil permite consultar as informações da conta e os dados relacionados ao usuário autenticado.
 
 ## 4. Organização do projeto
 
-Os principais arquivos são:
+Os principais diretórios são:
 
-- `src/main.js` — inicialização da aplicação e ativação do Pinia.
+- `src/assets/` — recursos visuais da aplicação.
+- `src/components/` — componentes reutilizáveis.
+- `src/layouts/` — estrutura das páginas internas.
+- `src/router/` — configuração das rotas.
+- `src/stores/` — gerenciamento do estado global.
+- `src/views/` — páginas da aplicação.
+- `src/utils/` — funções utilitárias.
+- `src/workers/` — processamento em segundo plano.
+
+### Principais arquivos
+
+- `src/utils/datas.js` — formatação de datas e horários.
+- `src/main.js` — inicialização da aplicação.
 - `src/App.vue` — componente principal.
-- `src/stores/uploadStore.js` — gerenciamento dos dados, tratamento e validações.
-- `src/views/UploadView.vue` — interface de importação.
+- `src/style.css` — estilos globais e identidade visual.
+- `src/stores/uploadStore.js` — gerenciamento das planilhas e dos registros.
+- `src/workers/planilha.worker.js` — leitura, tratamento e validação das planilhas.
+- `src/components/Header.vue` — cabeçalho da aplicação.
+- `src/components/Sidebar.vue` — menu lateral.
+- `src/views/HomeView.vue` — página inicial.
+- `src/views/LoginView.vue` — autenticação.
+- `src/views/CadastroView.vue` — cadastro de usuários.
+- `src/views/DashboardView.vue` — indicadores gerais.
+- `src/views/UploadView.vue` — importação de planilhas.
+- `src/views/ClientesView.vue` — consulta dos registros.
 - `src/views/RelatoriosView.vue` — relatórios de validação.
 - `src/views/GraficosView.vue` — gráficos e indicadores.
-- `src/style.css` — estilos globais.
+- `src/views/AdminUsuariosView.vue` — administração de usuários.
+- `src/views/PerfilView.vue` — informações da conta.
+- `package.json` — dependências e comandos do projeto.
+- `.env.example` — modelo das configurações de ambiente.
 
 ## 5. Gerenciamento de estado com Pinia
 
-O arquivo `uploadStore.js` utiliza os três conceitos principais do Pinia.
+O Pinia é utilizado para compartilhar informações entre as diferentes páginas da aplicação.
+
+O arquivo `uploadStore.js` utiliza os três conceitos principais do gerenciamento de estado.
 
 **State:** armazena o arquivo selecionado, os dados originais, tratados, válidos e inválidos, os erros encontrados e o estado do processamento.
 
-**Getters:** calculam informações como total de clientes, quantidade de erros, clientes de nível A, total de registros válidos e inválidos e percentual de validação.
+**Getters:** calculam informações como total de clientes, quantidade de erros, total de registros válidos e inválidos e percentual de validação.
 
-**Actions:** executam operações como seleção do arquivo, verificação do formato, leitura da planilha, tratamento dos campos e validação dos registros.
+**Actions:** executam operações como seleção do arquivo, verificação do formato, processamento da planilha, gerenciamento dos resultados e envio dos registros ao backend.
 
-Essa organização permite que diferentes telas compartilhem os mesmos dados.
+O gerenciamento de estado também auxilia no controle da autenticação e das preferências da interface.
 
-## 6. Como executar o projeto
+## 6. Processamento com Web Workers
 
-É necessário ter o Node.js e o npm instalados.
+A aplicação utiliza Web Workers para executar operações de processamento fora da thread principal do navegador.
+
+O arquivo `planilha.worker.js` é responsável por:
+
+- Leitura das planilhas.
+- Conversão dos registros.
+- Tratamento dos campos.
+- Padronização das informações.
+- Validação dos registros.
+- Identificação de inconsistências.
+- Retorno dos resultados ao Pinia.
+
+Essa arquitetura reduz o bloqueio da interface durante o processamento das planilhas e contribui para uma melhor experiência do usuário.
+
+## 7. Identidade visual e experiência do usuário
+
+A interface foi desenvolvida com foco na organização, consistência visual e facilidade de utilização.
+
+Os principais recursos incluem:
+
+- Tema claro e escuro.
+- Menu lateral de navegação.
+- Cabeçalho integrado.
+- Cards de indicadores.
+- Gráficos interativos.
+- Animações e transições.
+- Estados de carregamento.
+- Mensagens de validação.
+- Tabelas com paginação.
+- Barras de rolagem personalizadas.
+- Layout responsivo.
+- Identidade visual própria do CTI Insights.
+
+Os estilos globais são centralizados para manter a consistência entre as páginas.
+
+## 8. Segurança
+
+O frontend utiliza mecanismos de proteção integrados ao backend.
+
+Entre os principais recursos estão:
+
+- Proteção das rotas privadas.
+- Controle de acesso por perfil.
+- Autenticação baseada em JWT.
+- Utilização de cookies HttpOnly gerenciados pelo backend.
+- Integração com a proteção CSRF.
+- Tratamento de sessões expiradas.
+- Restrição da área administrativa.
+- Validação inicial dos arquivos.
+- Validação dos dados importados.
+- Tratamento de mensagens de erro.
+- Medidas de prevenção contra XSS.
+- Utilização de variáveis de ambiente.
+
+As validações realizadas no navegador não substituem as verificações de segurança e integridade realizadas pelo backend.
+
+## 9. Desempenho e otimização
+
+O projeto utiliza estratégias para melhorar o desempenho da aplicação:
+
+- Processamento de planilhas com Web Workers.
+- Carregamento de páginas sob demanda.
+- Paginação dos registros.
+- Limitação do tamanho dos arquivos.
+- Limitação da quantidade de registros.
+- Otimização dos arquivos GeoJSON.
+- Reutilização de componentes.
+- Compilação e otimização com Vite.
+
+O arquivo GeoJSON dos estados brasileiros foi reduzido de aproximadamente 3,3 MB para 121 KB, preservando as 27 unidades federativas.
+
+### Validação de desempenho
+
+O processamento de uma planilha CSV com 5000 registros foi
+testado no navegador, sem travamentos observados.
+
+O histórico de importações apresenta data e hora em
+colunas separadas, utilizando o fuso America/Sao_Paulo.
+
+A integração com o backend e a consulta dos indicadores
+persistidos no PostgreSQL foram verificadas.
+
+## 10. Como executar o projeto
+
+É necessário ter instalado:
+
+- Node.js em versão compatível com o Vite.
+- npm.
+- Git.
 
 Clone o repositório:
 
@@ -105,16 +298,24 @@ Clone o repositório:
 git clone https://github.com/maikezzk7-spec/CTI.git
 ```
 
-Entre na pasta do projeto:
+Entre na pasta do frontend:
 
 ```bash
-cd CTI
+cd CTI/frontend
 ```
 
 Instale as dependências:
 
 ```bash
-npm install
+npm ci
+```
+
+Configure o arquivo `.env` utilizando o `.env.example` como referência.
+
+Para execução local, configure:
+
+```env
+VITE_API_URL=http://localhost:8080/api
 ```
 
 Inicie o servidor de desenvolvimento:
@@ -123,32 +324,77 @@ Inicie o servidor de desenvolvimento:
 npm run dev
 ```
 
-Abra no navegador o endereço local informado pelo Vite.
+Endereço padrão:
 
-## 7. Fluxo de funcionamento
+http://localhost:5173
 
-**Planilha → Upload Vue → Pinia → Tratamento → Validação → Relatórios e Gráficos**
+Para utilizar as funcionalidades integradas, o backend e o serviço Python também devem estar configurados e em execução.
 
-O usuário seleciona uma planilha, a aplicação realiza a leitura com SheetJS e armazena os dados no Pinia. Em seguida, os registros são tratados e validados, disponibilizando os resultados nas telas.
+## 11. Compilação e verificações
 
-## 8. Integração futura com backend
+Para gerar a versão de produção:
 
-**Nesta etapa, o CTI Insights funciona no front-end, sem integração com API ou banco de dados.**
+```bash
+npm run build
+```
 
-Em etapas futuras, está prevista a integração com:
+Os arquivos compilados são disponibilizados na pasta `dist/`.
 
-- **Axios:** comunicação HTTP com o backend.
-- **Spring Boot:** desenvolvimento da API e implementação das regras de negócio no servidor.
-- **PostgreSQL:** persistência dos dados.
-- **Microsoft Azure:** infraestrutura e serviços em nuvem.
+Para visualizar localmente a versão compilada:
 
-Fluxo previsto:
+```bash
+npm run preview
+```
 
-**Vue 3 → Pinia → Axios → Spring Boot → PostgreSQL / Azure**
+Para verificar vulnerabilidades conhecidas nas dependências:
 
-A implementação dessas integrações será realizada em aulas posteriores.
+```bash
+npm audit
+```
 
-## 9. Repositório
+As verificações do projeto incluem:
+
+- Compilação da aplicação.
+- Integridade das dependências.
+- Navegação entre as páginas.
+- Autenticação e controle de acesso.
+- Processamento de planilhas.
+- Validação dos registros.
+- Funcionamento dos gráficos.
+- Responsividade.
+- Tema claro e escuro.
+- Comunicação com o backend.
+
+## 12. Fluxo de funcionamento
+
+**Planilha → Vue → Web Worker → Pinia → Axios → Spring Boot → Python ETL → PostgreSQL**
+
+O usuário seleciona uma planilha e a aplicação verifica o formato do arquivo.
+
+O Web Worker realiza a leitura, o tratamento e a validação inicial dos registros.
+
+Os resultados são armazenados no Pinia e disponibilizados nas páginas da aplicação.
+
+Ao solicitar o envio ao servidor, os registros aprovados são encaminhados ao Spring Boot por meio do Axios.
+
+O backend realiza uma nova validação e encaminha os registros aprovados ao serviço Python.
+
+O Python executa o processamento analítico e a persistência no PostgreSQL.
+
+O backend disponibiliza os resultados persistidos para consulta pelo frontend.
+
+## 13. Integração com os demais módulos
+
+O frontend faz parte de uma arquitetura integrada composta por:
+
+- **Frontend:** Vue 3, Pinia, Axios, SheetJS e Web Workers.
+- **Backend:** Java, Spring Boot e Spring Security.
+- **Ciência de Dados:** Python, FastAPI, Pandas e SciPy.
+- **Banco de Dados:** Azure PostgreSQL.
+
+Essa arquitetura separa as responsabilidades da interface, da segurança, das regras de negócio, do processamento analítico e do armazenamento das informações.
+
+## 14. Repositório
 
 Código-fonte disponível em:
 

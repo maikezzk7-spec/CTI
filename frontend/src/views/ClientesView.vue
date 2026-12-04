@@ -54,8 +54,8 @@
         <article
           v-for="indicador in indicadores"
           :key="indicador.chave"
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition-colors duration-200"
-          :class="indicador.bordaHover"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover"
+          :style="{ '--indicador-cor': indicador.corHover }"
         >
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
@@ -90,7 +90,7 @@
       </section>
 
       <!-- Filtros -->
-      <div class="rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6">
+      <div class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6">
         <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="flex items-center gap-2 text-lg font-semibold text-cti-text">
@@ -139,6 +139,8 @@
                 id="busca-cliente"
                 v-model="busca"
                 type="search"
+                autocomplete="off"
+                spellcheck="false"
                 placeholder="Pesquisar cliente..."
                 class="min-h-11 w-full rounded-xl border border-cti-border bg-cti-bg py-2.5 pl-11 pr-4 text-sm text-cti-text outline-none transition hover:border-cti-cyan/50 focus:border-cti-cyan"
               />
@@ -222,7 +224,7 @@
       </div>
 
       <!-- Tabela -->
-      <div class="min-w-0 rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6">
+      <div class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6">
         <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 class="text-xl font-semibold text-cti-text">
@@ -245,7 +247,7 @@
           </button>
         </div>
 
-        <div class="w-full overflow-x-auto rounded-xl border border-cti-border">
+        <div class="cti-table-scroll w-full rounded-xl border border-cti-border">
           <table class="w-full min-w-[1120px] text-sm">
             <thead class="bg-cti-panel text-cti-muted">
               <tr>
@@ -711,7 +713,7 @@ const indicadores = computed(() => [
     icone: "fa-solid fa-users",
     corValor: "text-cti-text",
     corIcone: "bg-cti-cyan/10 text-cti-cyan",
-    bordaHover: "hover:border-cti-cyan/50",
+    corHover: "#22D3EE",
     descricao: "Registros processados"
   },
   {
@@ -721,7 +723,7 @@ const indicadores = computed(() => [
     icone: "fa-solid fa-magnifying-glass",
     corValor: "text-green-400",
     corIcone: "bg-green-400/10 text-green-400",
-    bordaHover: "hover:border-green-400/50",
+    corHover: "#34D399",
     descricao: "Conforme os filtros aplicados"
   },
   {
@@ -733,7 +735,7 @@ const indicadores = computed(() => [
     icone: "fa-solid fa-user-check",
     corValor: "text-blue-400",
     corIcone: "bg-blue-400/10 text-blue-400",
-    bordaHover: "hover:border-blue-400/50",
+    corHover: "#60A5FA",
     descricao: nivelSelecionado.value
       ? `Registros filtrados no nível ${nivelSelecionado.value}`
       : "Clientes na seleção atual"

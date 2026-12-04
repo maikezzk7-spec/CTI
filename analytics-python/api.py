@@ -1,66 +1,291 @@
 # ============================================================================
-# api.py — a "porta de entrada" do Python para o DEPLOY: transforma o ETL em uma API (FastAPI).
-# O Spring chama POST /etl enviando as linhas válidas; o Python CRIA o lote, limpa, calcula e GRAVA tudo no Azure..
-# Como ligar:  uvicorn api:app --port 8000        (documentação automática em http://localhost:8000/docs)
+# CTI Insights - API de processamento ETL
+#
+# Responsabilidades:
+# - Receber os dados validados pelo Spring Boot.
+# - Autenticar as requisições utilizando a chave ETL.
+# - Validar os limites e as contagens dos registros.
+# - Limpar, processar e calcular os indicadores.
+# - Persistir os resultados no Azure PostgreSQL.
+#
+# Inicialização:
+# python -m uvicorn api:app --host 127.0.0.1 --port 8000
 # ============================================================================
-import logging                                                                      # logging: escreve mensagens no terminal
-import os                                                                           # os: lê variáveis de ambiente (ETL_API_KEY)
-import traceback                                                                    # traceback: imprime o erro completo no terminal
-from typing import Any                                                              # Any: "qualquer tipo" (valores das linhas)
 
-from fastapi import FastAPI, Header, HTTPException                                  # FastAPI: cria a API; Header: lê cabeçalhos; HTTPException: devolve erro HTTP
-import pandas as pd                                                                 # pandas: tabelas de dados
-from pydantic import BaseModel                                                      # BaseModel: descreve o formato do JSON que o Spring envia
+import hmac
+import logging
+import os
 
-import config                                                                       # config.py: carrega o .env (senha do banco, ETL_API_KEY)
-from analise import calcular                                                        # calcular: indicadores e frases (analise.py)
-from limpeza import tratar                                                          # tratar: limpeza (limpeza.py)
-from main import processar_lote                                                     # a MESMA função que o modo de estudo usa: trata, calcula e grava no Azure
+from threading import Lock
+from typing import Annotated, Any
 
-log = logging.getLogger("analytics")                                                # logger desta API
-app = FastAPI(title="CTI Insights — ETL em Python")                                 # app: a aplicação web
-_engine = None                                                                      # conexão com o Azure (criada na primeira vez que for usada)
+import pandas as pd
 
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
-class Pedido(BaseModel):                                                            # Pedido: o formato do JSON enviado pelo Spring
-    arquivoNome: str = "planilha"                                                   # nome do arquivo enviado
-    recebidas: int                                                                  # total de linhas da planilha (boas + ruins), para o relatório de qualidade
-    invalidas: int = 0                                                              # quantas linhas tinham erro (o Spring não as enviou)
-    comAviso: int = 0                                                               # quantas linhas válidas têm aviso
-    linhas: list[dict[str, Any]]                                                    # só as linhas válidas
+from pydantic import BaseModel, Field, model_validator
 
+# Carrega as variáveis de ambiente do arquivo .env.
+import config
 
-def _engine_azure():                                                                # devolve a conexão com o Azure (cria só uma vez)
-    global _engine                                                                  # usa a variável de fora da função
-    if _engine is None:                                                             # ainda não existe?
-        import banco                                                                # banco.py: único arquivo que fala com o Azure
-        _engine = banco.criar_engine()                                              # abre a conexão
-    return _engine                                                                  # devolve
+from analise import calcular
+from limpeza import tratar
+from main import processar_lote
 
+# ============================================================================
+# CONFIGURAÇÕES DA API
+# ============================================================================
 
-@app.get("/saude")                                                                  # GET /saude: o Spring (ou você) confere se a API está de pé
-def saude() -> dict:                                                                # função chamada nesse endereço
-    return {"status": "ok"}                                                         # resposta simples
+log = logging.getLogger("analytics")
 
+app = FastAPI(
+    title="CTI Insights — ETL em Python"
+)
 
-@app.post("/etl")                                                                   # POST /etl: recebe o lote, processa e grava no Azure
-def etl(pedido: Pedido, x_etl_key: str | None = Header(default=None)) -> dict:      # x_etl_key: cabeçalho X-ETL-Key
-    chave = os.getenv("ETL_API_KEY", "").strip()                                    # chave combinada com o Spring (vazia = sem chave, só para estudo)
-    if chave and x_etl_key != chave:                                                # há chave configurada e a enviada não confere?
-        raise HTTPException(status_code=401, detail="Chave do ETL inválida.")       # recusa: 401 não autorizado
-    if not pedido.linhas:                                                           # veio vazio?
-        raise HTTPException(status_code=422, detail="Nenhuma linha válida foi enviada.")  # 422: dados inválidos
-    try:                                                                            # tenta processar
-        processar_lote(_engine_azure(), pedido.arquivoNome, pedido.linhas,          # cria o lote, trata, calcula e grava no Azure
-                                 pedido.recebidas, pedido.invalidas, pedido.comAviso)  # (continuação) contagens
-    except Exception as e:  # noqa: BLE001 - o motivo vai para a resposta
-        print("\n========== ERRO NO /etl ==========", flush=True)                   # marca bem visível no terminal
-        traceback.print_exc()                                                       # imprime o Traceback COMPLETO no terminal
-        raise HTTPException(status_code=500, detail=f"Falha no ETL: {e}")           # 500: erro no servidor (o lote fica com status ERRO)
-    return {"ok": True}                                                             # 200: deu certo; o Python não devolve dados, só gravou no banco
+# Limite máximo de registros por processamento.
+try:
+    MAX_LINHAS = int(
+        os.getenv("UPLOAD_MAX_LINHAS", "5000")
+    )
 
+    if MAX_LINHAS <= 0:
+        raise ValueError
 
-@app.post("/testar")                                                                # POST /testar: teste sem banco (não grava nada no Azure)
-def testar(linhas: list[dict[str, Any]]) -> dict:                                   # recebe só a lista de clientes (como amostras/clientes.json)
-    res = tratar(pd.DataFrame(linhas).astype(object))                               # limpa
-    return calcular(res, len(linhas))                                               # calcula e devolve os números e as frases
+except ValueError:
+    raise RuntimeError(
+        "UPLOAD_MAX_LINHAS deve ser um inteiro positivo."
+    ) from None
+
+# Engine compartilhada para conexão com o PostgreSQL.
+_engine = None
+
+# Evita a criação simultânea de múltiplas engines.
+_engine_lock = Lock()
+
+# ============================================================================
+# MODELO DE RECEBIMENTO DOS DADOS
+# ============================================================================
+
+class Pedido(BaseModel):
+
+    arquivoNome: str = Field(
+        default="planilha",
+        min_length=1,
+        max_length=255
+    )
+
+    recebidas: int = Field(
+        ge=1,
+        le=MAX_LINHAS
+    )
+
+    invalidas: int = Field(
+        default=0,
+        ge=0,
+        le=MAX_LINHAS
+    )
+
+    comAviso: int = Field(
+        default=0,
+        ge=0,
+        le=MAX_LINHAS
+    )
+
+    linhas: list[dict[str, Any]] = Field(
+        min_length=1,
+        max_length=MAX_LINHAS
+    )
+
+    @model_validator(mode="after")
+    def validar_contagens(self):
+
+        # O total recebido deve corresponder à soma
+        # dos registros válidos e inválidos.
+        if self.recebidas != len(self.linhas) + self.invalidas:
+            raise ValueError(
+                "Contagens de registros inconsistentes."
+            )
+
+        # Somente registros válidos podem possuir avisos.
+        if self.comAviso > len(self.linhas):
+            raise ValueError(
+                "Quantidade de avisos inválida."
+            )
+
+        return self
+
+# ============================================================================
+# TRATAMENTO SEGURO DE ERROS DE VALIDAÇÃO
+# ============================================================================
+
+@app.exception_handler(RequestValidationError)
+async def tratar_erro_validacao(
+    request: Request,
+    exc: RequestValidationError
+):
+
+    # Não devolve o conteúdo original da requisição,
+    # evitando exposição desnecessária dos dados.
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": (
+                "Dados inválidos ou limites de "
+                "processamento excedidos."
+            )
+        }
+    )
+
+# ============================================================================
+# AUTENTICAÇÃO DO ETL
+# ============================================================================
+
+def verificar_chave(
+    x_etl_key: str | None = Header(default=None)
+) -> None:
+
+    chave = os.getenv("ETL_API_KEY", "").strip()
+
+    # Impede o funcionamento dos endpoints protegidos
+    # quando a chave não estiver configurada.
+    if not chave:
+
+        log.error(
+            "ETL_API_KEY não configurada."
+        )
+
+        raise HTTPException(
+            status_code=503,
+            detail="Serviço ETL indisponível."
+        )
+
+    # Comparação segura da chave recebida.
+    if not x_etl_key or not hmac.compare_digest(
+        x_etl_key.encode("utf-8"),
+        chave.encode("utf-8")
+    ):
+
+        raise HTTPException(
+            status_code=401,
+            detail="Chave do ETL inválida."
+        )
+
+# ============================================================================
+# CONEXÃO COM AZURE POSTGRESQL
+# ============================================================================
+
+def _engine_azure():
+
+    global _engine
+
+    # Cria a engine somente quando necessário.
+    with _engine_lock:
+
+        if _engine is None:
+
+            import banco
+
+            _engine = banco.criar_engine()
+
+        return _engine
+
+# ============================================================================
+# ENDPOINT DE SAÚDE
+# ============================================================================
+
+@app.get("/saude")
+def saude() -> dict:
+
+    # Verifica se a API está disponível.
+    # Não expõe informações internas do banco.
+    return {
+        "status": "ok"
+    }
+
+# ============================================================================
+# ENDPOINT PRINCIPAL DO ETL
+# ============================================================================
+
+@app.post(
+    "/etl",
+    dependencies=[Depends(verificar_chave)]
+)
+def etl(pedido: Pedido) -> dict:
+
+    try:
+
+        # Executa o processamento completo:
+        # criação do lote, limpeza, cálculos e persistência.
+        processar_lote(
+            _engine_azure(),
+            pedido.arquivoNome,
+            pedido.linhas,
+            pedido.recebidas,
+            pedido.invalidas,
+            pedido.comAviso
+        )
+
+    except Exception as erro:
+
+        # Registra somente a categoria da falha,
+        # sem expor credenciais ou informações dos clientes.
+        log.error(
+            "Falha no processamento ETL. Tipo: %s",
+            type(erro).__name__
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível processar o lote."
+        ) from None
+
+    # Mantém o contrato de resposta utilizado pelo Java.
+    return {
+        "ok": True
+    }
+
+# ============================================================================
+# ENDPOINT DE TESTES
+# ============================================================================
+
+@app.post(
+    "/testar",
+    dependencies=[Depends(verificar_chave)]
+)
+def testar(
+    linhas: Annotated[
+        list[dict[str, Any]],
+        Field(
+            min_length=1,
+            max_length=MAX_LINHAS
+        )
+    ]
+) -> dict:
+
+    try:
+
+        # Converte os registros em um DataFrame.
+        bruto = pd.DataFrame(linhas).astype(object)
+
+        # Executa a limpeza e a padronização.
+        resultado = tratar(bruto)
+
+        # Calcula os indicadores sem gravar no PostgreSQL.
+        return calcular(
+            resultado,
+            len(linhas)
+        )
+
+    except Exception as erro:
+
+        log.error(
+            "Falha no teste ETL. Tipo: %s",
+            type(erro).__name__
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Não foi possível processar os dados."
+        ) from None

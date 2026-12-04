@@ -20,7 +20,7 @@
     <!-- Cartão principal -->
     <section
       class="overflow-hidden rounded-2xl border border-white/10
-             bg-[#18263E] shadow-xl shadow-black/10"
+             bg-cti-sidebar cti-card-hover shadow-xl shadow-black/10"
     >
       <!-- Faixa superior -->
       <div
@@ -37,7 +37,7 @@
           <div
             class="flex h-20 w-20 shrink-0 items-center
                    justify-center overflow-hidden rounded-full
-                   border-4 border-[#18263E] bg-[#06B6D4]
+                   border-4 border-cti-sidebar bg-[#06B6D4]
                    text-2xl font-bold text-white shadow-lg"
           >
             <img
@@ -101,7 +101,7 @@
     <!-- Informações pessoais -->
     <section
       class="rounded-2xl border border-white/10
-             bg-[#18263E] p-5 sm:p-8"
+             bg-cti-sidebar p-5 sm:p-8 cti-card-hover"
     >
       <div class="mb-6 flex items-center gap-3">
         <div
@@ -151,7 +151,7 @@
     <!-- Segurança da conta -->
     <section
       class="rounded-2xl border border-white/10
-             bg-[#18263E] p-5 sm:p-8"
+             bg-cti-sidebar p-5 sm:p-8 cti-card-hover"
     >
       <div class="flex items-start gap-4">
         <div

@@ -1,33 +1,33 @@
 """Insights: transforma os números da análise em frases em português."""
 from __future__ import annotations                                                  # recurso do Python para tipos mais flexíveis
 
-
 def brl(valor) -> str:                                                              # brl: formata como dinheiro brasileiro
     if valor is None:                                                               # sem valor
         return "—"                                                                  # devolve um traço
     s = f"{valor:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")       # troca vírgula e ponto: 1,234.50 vira 1.234,50
     return f"R$ {s}"                                                                # devolve com "R$"
 
-
 def _virg(x) -> str:                                                                # _virg: troca o ponto decimal por vírgula
     return str(x).replace(".", ",")                                                 # 25.0 vira "25,0"
-
 
 def gerar_insights(resumo, por_segmento, por_nivel, por_consultor, por_servico, por_mes, correlacao) -> list[str]:  # gerar_insights: monta frases em português com os achados
     ins: list[str] = []                                                             # lista de frases
     top = por_segmento[0]                                                           # segmento com mais clientes
     ins.append(f"O segmento {top['segmento']} concentra a maior carteira: {top['clientes']} clientes ({_virg(top['percentual'])}%).")  # frase do segmento
 
-    if resumo["media"] and resumo["mediana"] and resumo["media"] > resumo["mediana"] * 1.1:  # média bem maior que a mediana?
-        ins.append(f"A média de faturamento ({brl(resumo['media'])}) é maior que a mediana ({brl(resumo['mediana'])}): "  # frase explicando
-                   "poucos clientes muito grandes puxam a média para cima, então a mediana descreve melhor o cliente típico.")  # (continuação) poucos clientes grandes puxam a média
-    elif resumo["media"] and resumo["mediana"]:                                     # senão, se são parecidas
-        ins.append(f"Média ({brl(resumo['media'])}) e mediana ({brl(resumo['mediana'])}) são próximas: a carteira é equilibrada.")  # frase de equilíbrio
+    media, mediana = resumo["media"], resumo["mediana"]
+    if media is not None and mediana is not None:
+        if media > mediana * 1.1:
+            ins.append(f"A média ({brl(media)}) supera a mediana ({brl(mediana)}); valores elevados podem influenciar a média.")
+        elif mediana > media * 1.1:
+            ins.append(f"A mediana ({brl(mediana)}) supera a média ({brl(media)}).")
+        else:
+            ins.append(f"Média ({brl(media)}) e mediana ({brl(mediana)}) são próximas; isso não implica baixa dispersão.")
 
-    a = next((n for n in por_nivel if n["nivel"] == "A"), None)                     # procura o nível A
-    if a:                                                                           # se existe
-        ins.append(f"Os {a['clientes']} clientes nível A representam {_virg(a['percentualFaturamento'])}% do faturamento total, "  # frase do nível A
-                   f"com apenas {_virg(a['percentual'])}% dos clientes.")           # (continuação)
+    if por_nivel:
+        destaque = max(por_nivel, key=lambda n: n["faturamentoTotal"])
+        ins.append(f"O nível {destaque['nivel']} possui o maior faturamento total ({brl(destaque['faturamentoTotal'])}), "
+                   f"com {destaque['clientes']} clientes.")
 
     maior = max(por_consultor, key=lambda c: c["faturamentoTotal"])                 # consultor com maior faturamento
     ins.append(f"{maior['consultor']} é o consultor com maior faturamento sob gestão ({brl(maior['faturamentoTotal'])}, {maior['clientes']} clientes).")  # frase do consultor
@@ -47,4 +47,3 @@ def gerar_insights(resumo, por_segmento, por_nivel, por_consultor, por_servico, 
     if correlacao["pearson"] is not None:                                           # se a correlação foi calculada
         ins.append(correlacao["interpretacao"].rstrip(".") + f" (r de Pearson = {_virg(correlacao['pearson'])}).")  # frase da correlação
     return ins                                                                      # devolve as frases
-

@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-6 text-cti-text">
+  <div class="w-full min-w-0 space-y-6 text-cti-text">
     <header class="mb-6">
       <div class="mb-2 flex items-center gap-2 text-sm text-cti-cyan">
         <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
@@ -271,7 +271,8 @@
         <article
           v-for="indicador in indicadores"
           :key="indicador.titulo"
-          class="rounded-2xl border border-cti-border bg-cti-card p-5 transition hover:border-cti-cyan/40"
+          class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 cti-card-hover"
+          :style="{ '--indicador-cor': indicador.corHover }"
         >
           <div class="flex items-start justify-between gap-3">
             <div>
@@ -288,7 +289,8 @@
             </div>
 
             <span
-              class="flex h-11 w-11 items-center justify-center rounded-xl bg-cti-cyan/10 text-cti-cyan"
+              class="flex h-11 w-11 items-center justify-center rounded-xl"
+              :style="{ color: indicador.corHover, backgroundColor: indicador.corHover + '15' }"
             >
               <i :class="indicador.icone" aria-hidden="true"></i>
             </span>
@@ -313,7 +315,7 @@
 
     <section
       v-if="uploadStore.dadosInvalidados.length"
-      class="rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+      class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6"
     >
       <div class="mb-5">
         <h2 class="text-xl font-bold">
@@ -410,7 +412,7 @@
 
     <section
       v-if="uploadStore.temDados"
-      class="rounded-2xl border border-cti-border bg-cti-card p-5 sm:p-6"
+      class="rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6"
     >
       <div class="mb-5">
         <h2 class="text-xl font-bold">Prévia dos dados</h2>
@@ -420,7 +422,7 @@
         </p>
       </div>
 
-      <div class="overflow-x-auto rounded-xl border border-cti-border">
+      <div class="cti-table-scroll rounded-xl border border-cti-border">
         <table class="w-full min-w-max border-collapse text-left text-sm">
           <thead class="bg-cti-panel text-cti-muted">
             <tr>
@@ -522,28 +524,32 @@ const indicadores = computed(() => [
     valor: uploadStore.totalClientes,
     descricao: "Registros identificados na planilha",
     icone: "fa-solid fa-users",
-    cor: "text-cti-text"
+    cor: "text-cti-text",
+    corHover: "#22D3EE"
   },
   {
-    titulo: "Clientes nível A",
-    valor: uploadStore.clientesNivelA,
-    descricao: "Clientes classificados no nível A",
-    icone: "fa-solid fa-star",
-    cor: "text-cti-cyan"
+    titulo: "Clientes",
+    valor: uploadStore.totalClientes,
+    descricao: "Clientes de todos os níveis",
+    icone: "fa-solid fa-user-check",
+    cor: "text-blue-400",
+    corHover: "#60A5FA"
   },
   {
     titulo: "Clientes validados",
     valor: uploadStore.totalValidados,
     descricao: "Registros sem inconsistências",
     icone: "fa-solid fa-circle-check",
-    cor: "text-green-400"
+    cor: "text-green-400",
+    corHover: "#34D399"
   },
   {
     titulo: "Clientes invalidados",
     valor: uploadStore.totalInvalidados,
     descricao: "Registros que precisam de correção",
     icone: "fa-solid fa-triangle-exclamation",
-    cor: "text-red-400"
+    cor: "text-red-400",
+    corHover: "#F87171"
   },
   {
     titulo: "Percentual válido",
@@ -551,6 +557,7 @@ const indicadores = computed(() => [
     descricao: "Proporção de registros aprovados",
     icone: "fa-solid fa-chart-pie",
     cor: "text-cti-cyan",
+    corHover: "#22D3EE",
     percentual: true
   },
   {
@@ -558,7 +565,8 @@ const indicadores = computed(() => [
     valor: uploadStore.totalErros,
     descricao: "Inconsistências identificadas",
     icone: "fa-solid fa-bug",
-    cor: "text-amber-400"
+    cor: "text-amber-400",
+    corHover: "#FBBF24"
   }
 ]);
 

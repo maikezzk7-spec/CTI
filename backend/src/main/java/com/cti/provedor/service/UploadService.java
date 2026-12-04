@@ -18,13 +18,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * Serviço responsável pelo recebimento das linhas
- * validadas no frontend.
+ * Recebe os registros do frontend, realiza a validação
+ * no backend e encaminha os dados ao serviço Python.
  *
- * O backend valida novamente os registros e encaminha
- * somente as linhas válidas ao serviço Python.
- *
- * Níveis de clientes permitidos: A até Z.
+ * Níveis permitidos: A até Z.
  * Cidade e UF são opcionais.
  */
 @Service
@@ -45,10 +42,7 @@ public class UploadService {
     }
 
     /**
-     * Recebe as linhas validadas pelo Pinia.
-     *
-     * O Spring Boot valida novamente todos os registros.
-     * As linhas inválidas não são enviadas ao Python.
+     * Recebe e revalida as linhas enviadas pelo frontend.
      */
     public Map<String, Object> receberValidadas(
             EnvioValidadasRequest req) {
@@ -58,36 +52,71 @@ public class UploadService {
                 || req.linhas().isEmpty()) {
 
             throw new ApiException(
-                HttpStatus.BAD_REQUEST,
-                "Não há linhas validadas para enviar."
+                    HttpStatus.BAD_REQUEST,
+                    "Não há linhas validadas para enviar."
             );
         }
 
-        if (req.linhas().size() > props.upload().maxLinhas()) {
+        int descartadas = req.descartadas() == null
+                ? 0
+                : req.descartadas();
+
+        // Não aceita contagens negativas.
+        if (descartadas < 0) {
 
             throw new ApiException(
-                HttpStatus.UNPROCESSABLE_ENTITY,
-                "A planilha passou do limite de "
-                    + props.upload().maxLinhas()
-                    + " linhas."
+                    HttpStatus.BAD_REQUEST,
+                    "Quantidade de registros descartados inválida."
+            );
+        }
+
+        // long evita overflow na soma.
+        long totalLinhas =
+                (long) req.linhas().size() + descartadas;
+
+        // O limite considera válidas e descartadas.
+        if (totalLinhas > props.upload().maxLinhas()) {
+
+            throw new ApiException(
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "A planilha passou do limite de "
+                            + props.upload().maxLinhas()
+                            + " linhas."
             );
         }
 
         String nome = nomeSeguro(req.arquivoNome());
 
-        int descartadas = req.descartadas() == null
-            ? 0
-            : Math.max(0, req.descartadas());
-
         List<ClienteDTO> brutas =
-            new ArrayList<>(req.linhas().size());
+                new ArrayList<>(req.linhas().size());
 
         int posicao = 2;
 
         for (LinhaEnvio e : req.linhas()) {
 
+            // Impede falhas causadas por registros nulos.
+            if (e == null) {
+
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "A planilha contém registros inválidos."
+                );
+            }
+
+            int numero = e.numeroLinha() == null
+                    ? posicao
+                    : e.numeroLinha();
+
+            if (numero < 2) {
+
+                throw new ApiException(
+                        HttpStatus.BAD_REQUEST,
+                        "Numeração de linha inválida."
+                );
+            }
+
             Map<String, String> campos =
-                new LinkedHashMap<>();
+                    new LinkedHashMap<>();
 
             campos.put(CODIGO, e.codigoCliente());
             campos.put(NOME, e.nomeCliente());
@@ -102,27 +131,23 @@ public class UploadService {
             campos.put(CIDADE, e.cidade());
             campos.put(UF, e.uf());
 
-            int numero = e.numeroLinha() == null
-                ? posicao
-                : e.numeroLinha();
-
             brutas.add(
-                new ClienteDTO(numero, campos)
+                    new ClienteDTO(numero, campos)
             );
 
             posicao++;
         }
 
         return registrar(
-            nome,
-            brutas,
-            descartadas
+                nome,
+                brutas,
+                descartadas
         );
     }
 
     /**
-     * Revalida os registros e envia as linhas
-     * aprovadas ao Python.
+     * Revalida os registros e encaminha somente
+     * os registros aprovados ao Python.
      */
     private Map<String, Object> registrar(
             String nome,
@@ -130,13 +155,13 @@ public class UploadService {
             int descartadas) {
 
         List<ResultadoLinha> resultado =
-            validacao.validar(brutas);
+                validacao.validar(brutas);
 
         List<Map<String, Object>> validas =
-            new ArrayList<>();
+                new ArrayList<>();
 
         List<String> rejeitadas =
-            new ArrayList<>();
+                new ArrayList<>();
 
         int comAviso = 0;
 
@@ -145,9 +170,9 @@ public class UploadService {
             if (!r.valida()) {
 
                 rejeitadas.add(
-                    "Linha " + r.numero()
-                    + ": "
-                    + String.join(" | ", r.erros())
+                        "Linha " + r.numero()
+                                + ": "
+                                + String.join(" | ", r.erros())
                 );
 
                 continue;
@@ -163,29 +188,39 @@ public class UploadService {
         if (validas.isEmpty()) {
 
             throw new ApiException(
-                HttpStatus.UNPROCESSABLE_ENTITY,
-                "Nenhuma linha válida. Corrija a planilha "
-                    + "e envie novamente."
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Nenhuma linha válida. Corrija a planilha "
+                            + "e envie novamente."
             );
         }
 
         int recebidas =
-            resultado.size() + descartadas;
+                resultado.size() + descartadas;
 
         int invalidas =
-            rejeitadas.size() + descartadas;
+                rejeitadas.size() + descartadas;
 
-        // O Python será responsável pela persistência.
+        // Confirma a consistência antes de chamar o Python.
+        if (recebidas != validas.size() + invalidas) {
+
+            throw new ApiException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Inconsistência na validação dos registros."
+            );
+        }
+
+        // O serviço só retorna normalmente após a confirmação
+        // de processamento pelo Python.
         python.enviar(
-            nome,
-            recebidas,
-            invalidas,
-            comAviso,
-            validas
+                nome,
+                recebidas,
+                invalidas,
+                comAviso,
+                validas
         );
 
         Map<String, Object> saida =
-            new LinkedHashMap<>();
+                new LinkedHashMap<>();
 
         saida.put("arquivoNome", nome);
         saida.put("status", "PROCESSADO");
@@ -198,10 +233,7 @@ public class UploadService {
     }
 
     /**
-     * Converte uma linha validada para o formato
-     * esperado pelo ETL Python.
-     *
-     * O nível pode ser qualquer letra de A até Z.
+     * Converte os dados para o formato esperado pelo ETL.
      */
     private Map<String, Object> paraPython(
             ResultadoLinha r) {
@@ -209,99 +241,92 @@ public class UploadService {
         Map<String, String> v = r.valores();
 
         Map<String, Object> m =
-            new LinkedHashMap<>();
+                new LinkedHashMap<>();
 
+        // Preserva a posição original da linha.
         m.put("linha", r.numero());
 
         m.put(
-            "codigo_cliente",
-            vazioParaNulo(v.get(CODIGO))
+                "codigo_cliente",
+                vazioParaNulo(v.get(CODIGO))
         );
 
         m.put(
-            "nome_cliente",
-            vazioParaNulo(v.get(NOME))
+                "nome_cliente",
+                vazioParaNulo(v.get(NOME))
         );
 
         m.put(
-            "consultor",
-            vazioParaNulo(v.get(CONSULTOR))
+                "consultor",
+                vazioParaNulo(v.get(CONSULTOR))
         );
 
         m.put(
-            "segmento",
-            vazioParaNulo(v.get(SEGMENTO))
-        );
-
-        // Aceita níveis A até Z.
-        // A validação ocorre em ClienteValidacaoService.
-        m.put(
-            "nivel_cliente",
-            vazioParaNulo(v.get(NIVEL))
+                "segmento",
+                vazioParaNulo(v.get(SEGMENTO))
         );
 
         m.put(
-            "faturamento_anual",
-            vazioParaNulo(v.get(FATURAMENTO))
+                "nivel_cliente",
+                vazioParaNulo(v.get(NIVEL))
         );
 
         m.put(
-            "servicos_contratados",
-            vazioParaNulo(v.get(SERVICOS))
+                "faturamento_anual",
+                vazioParaNulo(v.get(FATURAMENTO))
         );
 
         m.put(
-            "data_contratacao",
-            vazioParaNulo(v.get(DATA))
-        );
-
-        // Campos opcionais.
-        m.put(
-            "cidade",
-            vazioParaNulo(v.get(CIDADE))
+                "servicos_contratados",
+                vazioParaNulo(v.get(SERVICOS))
         );
 
         m.put(
-            "uf",
-            vazioParaNulo(v.get(UF))
+                "data_contratacao",
+                vazioParaNulo(v.get(DATA))
+        );
+
+        m.put(
+                "cidade",
+                vazioParaNulo(v.get(CIDADE))
+        );
+
+        m.put(
+                "uf",
+                vazioParaNulo(v.get(UF))
         );
 
         return m;
     }
 
-    /**
-     * Converte valores vazios em null.
-     */
-    private static String vazioParaNulo(
-            String s) {
+    private static String vazioParaNulo(String s) {
 
-        return s == null || s.isEmpty()
-            ? null
-            : s;
+        return s == null || s.isBlank()
+                ? null
+                : s;
     }
 
     /**
      * Remove caminhos e caracteres de controle
      * do nome do arquivo.
      */
-    private static String nomeSeguro(
-            String original) {
+    private static String nomeSeguro(String original) {
 
         String nome = original == null
-            ? "planilha"
-            : original.replace('\\', '/');
+                ? "planilha"
+                : original.replace('\\', '/');
 
         nome = nome
-            .substring(nome.lastIndexOf('/') + 1)
-            .replaceAll("[\\p{Cntrl}]", "")
-            .strip();
+                .substring(nome.lastIndexOf('/') + 1)
+                .replaceAll("[\\p{Cntrl}]", "")
+                .strip();
 
         if (nome.isEmpty()) {
             nome = "planilha";
         }
 
         return nome.length() > 255
-            ? nome.substring(nome.length() - 255)
-            : nome;
+                ? nome.substring(nome.length() - 255)
+                : nome;
     }
 }
