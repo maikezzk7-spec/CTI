@@ -446,3 +446,61 @@ https://github.com/maikezzk7-spec/CTI
 - Nenhuma vulnerabilidade detectada pelo npm audit.
 - Seletor de importacoes validado no navegador.
 - Otimizacao adicional do bundle prevista como melhoria futura.
+
+## Publicação em nuvem — Render
+
+O frontend está publicado em:
+
+https://cti-insights-0jjk.onrender.com
+
+### Configuração de produção
+
+- Serviço: `cti-insights`.
+- Plataforma: Render.
+- Plano: Free.
+- Branch: `master`.
+- Runtime: Docker.
+- Compilação: Node.js 24 e Vite.
+- Servidor web: Nginx.
+- Health check: `/`.
+
+O Dockerfile utiliza uma compilação em múltiplos estágios.
+
+A primeira etapa instala as dependências com `npm ci` e executa `npm run build`.
+
+A segunda etapa disponibiliza os arquivos compilados utilizando Nginx.
+
+### Variáveis de ambiente
+
+| Variável | Valor de produção |
+|---|---|
+| VITE_API_URL | /api |
+| BACKEND_HOST | cti-insights-api-3uke.onrender.com |
+
+A variável `VITE_API_URL` é definida no Dockerfile.
+
+A variável `BACKEND_HOST` é configurada no ambiente do Render, sem protocolo HTTPS ou barra final.
+
+### Proxy reverso
+
+O arquivo `nginx.conf.template` encaminha as requisições `/api/` ao backend por HTTPS.
+
+A configuração inclui:
+
+- Verificação do certificado TLS do backend.
+- Encaminhamento dos cabeçalhos de proxy.
+- Suporte às rotas da aplicação Vue.
+- Limite de corpo de requisição de 50 MB.
+- Cabeçalhos de proteção HTTP.
+- Configuração de timeout para requisições integradas.
+
+### Validação da publicação
+
+- Deploy concluído com sucesso.
+- Página inicial retornando HTTP 200.
+- Comunicação com o backend via Nginx retornando HTTP 200.
+- Funcionamento da aplicação publicado confirmado pelo responsável pelo projeto.
+
+O plano gratuito pode apresentar lentidão na inicialização após períodos de inatividade.
+
+Não é necessário executar `npm run dev` para acessar a versão publicada.

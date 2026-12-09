@@ -109,14 +109,10 @@ O módulo é responsável por:
 
 - Criar os lotes de importação.
 - Registrar os clientes.
-- Identificar ou cadastrar consultores.
-- Identificar ou cadastrar segmentos.
-- Identificar ou cadastrar serviços.
-- Registrar os contratos.
 - Armazenar os resultados estatísticos.
 - Atualizar o status do processamento.
 
-A gravação dos clientes, contratos e estatísticas utiliza transações para evitar resultados parcialmente persistidos.
+A gravação dos registros importados e estatísticas utiliza transações para evitar resultados parcialmente persistidos.
 
 ## 4. Organização do projeto
 
@@ -174,11 +170,7 @@ As tabelas relacionadas ao processamento ETL são:
 | Tabela | Responsabilidade |
 |---|---|
 | upload_lote | Controle das importações |
-| cliente | Registros dos clientes tratados |
-| consultor | Consultores responsáveis |
-| segmento | Segmentos padronizados |
-| servico | Serviços contratados |
-| contrato | Relacionamento entre clientes e serviços |
+| cliente_importado | Registros importados por lote |
 | estatistica_lote | Indicadores e resultados estatísticos |
 
 ### Controle de processamento
@@ -451,3 +443,69 @@ Resultados historicos permanecem associados aos seus lotes.
 - Dependencias verificadas com `pip check`.
 - Sintaxe dos modulos verificada com `py_compile`.
 - Nenhuma falha identificada nessas verificacoes.
+
+## Publicação em nuvem — Render
+
+O serviço ETL está publicado em:
+
+https://cti-insights-python-mdny.onrender.com
+
+### Configuração de produção
+
+- Serviço: `cti-insights-python`.
+- Plataforma: Render.
+- Plano: Free.
+- Branch: `master`.
+- Runtime: Python.
+- Diretório: `analytics-python`.
+- Health check: `/saude`.
+
+### Comando de instalação
+
+```bash
+pip install -r requirements.txt
+```
+
+### Comando de inicialização
+
+```bash
+python -m uvicorn api:app --host 0.0.0.0 --port $PORT
+```
+
+A porta é disponibilizada pelo ambiente de hospedagem.
+
+### Variáveis de ambiente
+
+| Variável | Configuração |
+|---|---|
+| DB_PORT | 5432 |
+| DB_SSLMODE | require |
+| UPLOAD_MAX_LINHAS | 5000 |
+| DB_HOST | Configurado no Render |
+| DB_NAME | Configurado no Render |
+| DB_USER | Configurado no Render |
+| DB_PASSWORD | Configurado no Render |
+| ETL_API_KEY | Configurado no Render |
+
+A chave `ETL_API_KEY` deve corresponder à variável `ETL_KEY` do backend Java.
+
+### Integração em produção
+
+O Spring Boot encaminha os registros ao endpoint:
+
+https://cti-insights-python-mdny.onrender.com/etl
+
+As requisições de processamento exigem autenticação por meio do cabeçalho `X-ETL-Key`.
+
+Os resultados são persistidos no Azure PostgreSQL e disponibilizados para consulta pelo backend.
+
+### Validação da publicação
+
+- Serviço publicado com sucesso.
+- Endpoint `/saude` retornando HTTP 200.
+- Dependências verificadas anteriormente com `pip check`.
+- Sintaxe dos módulos verificada anteriormente com `py_compile`.
+
+O plano gratuito pode apresentar maior tempo de resposta após períodos de inatividade.
+
+Não é necessário executar o Uvicorn localmente para utilizar a versão publicada.

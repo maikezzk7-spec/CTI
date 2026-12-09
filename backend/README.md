@@ -167,11 +167,7 @@ As principais tabelas são:
 | usuario | Cadastro e gerenciamento de usuários |
 | token_revogado | Controle de tokens revogados |
 | upload_lote | Histórico e status das importações |
-| cliente | Registros dos clientes |
-| consultor | Consultores cadastrados |
-| segmento | Segmentos de atuação |
-| servico | Serviços contratados |
-| contrato | Relacionamento entre clientes e serviços |
+| cliente_importado | Registros importados por lote |
 | estatistica_lote | Resultados das análises estatísticas |
 
 O backend gerencia a autenticação, os usuários e as consultas necessárias para o frontend.
@@ -408,3 +404,61 @@ protegidas pelos mecanismos de autenticacao da API.
 Resultado: zero falhas, zero erros e zero testes ignorados.
 
 Compilacao Maven e geracao do JAR concluidas com sucesso.
+
+## Publicação em nuvem — Render
+
+A API está publicada em:
+
+https://cti-insights-api-3uke.onrender.com
+
+### Configuração de produção
+
+- Serviço: `cti-insights-api`.
+- Plataforma: Render.
+- Plano: Free.
+- Branch: `master`.
+- Runtime: Docker.
+- Java: 21.
+- Spring Boot: 3.5.6.
+- Health check: `/api/health`.
+
+O Dockerfile utiliza Maven para compilar o projeto e gerar o JAR.
+
+A execução utiliza Eclipse Temurin Java 21 e um usuário não privilegiado no container.
+
+### Variáveis de ambiente
+
+| Variável | Configuração |
+|---|---|
+| CORS_ORIGINS | https://cti-insights-0jjk.onrender.com |
+| ETL_URL | https://cti-insights-python-mdny.onrender.com/etl |
+| AUTH_COOKIE_SECURE | true |
+| AUTH_COOKIE_SAME_SITE | Lax |
+| JWT_EXPIRATION_MINUTES | 480 |
+| UPLOAD_MAX_LINHAS | 5000 |
+| SERVER_FORWARD_HEADERS_STRATEGY | framework |
+
+As credenciais do PostgreSQL, a chave JWT, a chave ETL e as credenciais administrativas são configuradas diretamente no ambiente do Render.
+
+A variável `ETL_KEY` deve corresponder à `ETL_API_KEY` do serviço Python.
+
+### Banco de dados
+
+O backend utiliza Azure Database for PostgreSQL.
+
+O firewall do banco permite os intervalos de saída autorizados do Render e os endereços administrativos cadastrados.
+
+A regra de acesso irrestrito AllowAll foi removida.
+
+### Validação da publicação
+
+- Deploy concluído com sucesso.
+- Spring Boot inicializado.
+- Tomcat iniciado na porta atribuída pelo ambiente.
+- Conexão PostgreSQL estabelecida durante a inicialização.
+- Endpoint `/api/health` retornando HTTP 200.
+- Comunicação pelo proxy Nginx verificada.
+
+O plano gratuito pode apresentar maior tempo de inicialização após períodos de inatividade.
+
+Não é necessário executar `mvn spring-boot:run` para utilizar a versão publicada.
