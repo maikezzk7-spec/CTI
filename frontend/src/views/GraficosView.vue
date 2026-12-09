@@ -26,10 +26,14 @@
         Dados atualizados
       </div>
     </header>
+    <SeletorImportacao class="mb-6" />
+    <section v-if="carregandoBanco || dashboard.carregandoLotes && !dashboard.loteSelecionado" role="status" class="p-5 text-cti-muted">Carregando importação...</section>
+    <section v-else-if="erroBanco || dashboard.erroLotes" role="alert" class="p-5 text-red-500">Não foi possível carregar a importação. Utilize Atualizar.</section>
+    <section v-else-if="dashboard.loteSelecionado && dashboard.loteSelecionado.status !== 'PROCESSADO'" class="p-5 text-cti-muted">Esta importação ainda não possui resultados disponíveis.</section>
 
     <!-- Estado vazio -->
     <section
-      v-if="!temDadosGrafico"
+      v-else-if="!temDadosGrafico"
       class="w-full rounded-2xl border border-dashed border-cti-border bg-cti-sidebar px-5 py-12 text-center sm:px-8 sm:py-14"
     >
       <div
@@ -67,7 +71,7 @@
         >
           <div class="flex items-start justify-between gap-3">
             <div>
-              <p class="text-sm text-cti-muted">Total de clientes</p>
+              <p class="text-sm text-cti-muted">Total de registros</p>
               <p class="mt-3 text-3xl font-bold">
                 {{ totalClientesGrafico }}
               </p>
@@ -100,7 +104,7 @@
           </div>
 
           <p class="mt-4 text-xs text-cti-muted">
-            Sem inconsistências
+            Aprovados na validação
           </p>
         </article>
 
@@ -125,7 +129,7 @@
           <div>
             <p class="text-sm text-cti-muted">Total de erros</p>
             <p class="mt-3 text-3xl font-bold text-amber-400">
-              {{ totalErrosGrafico }}
+              {{ totalErrosGrafico ?? "N/D" }}
             </p>
           </div>
 
@@ -147,10 +151,10 @@
           <div class="min-w-0">
             <p class="text-sm text-cti-muted">Arquivo analisado</p>
             <p class="break-words font-semibold">
-              {{ store.nomeArquivo }}
+              {{ dadosBancoDisponiveis ? indicadoresBanco?.arquivoNome : store.nomeArquivo }}
             </p>
             <p class="mt-1 text-xs text-cti-muted">
-              {{ store.statusValidacao }}
+              {{ dadosBancoDisponiveis ? indicadoresBanco?.status : store.statusValidacao }}
             </p>
           </div>
         </div>
@@ -255,6 +259,163 @@
         </div>
       </section>
 
+
+      <!-- DESEMPENHO COMERCIAL -->
+      <section v-if="estatisticasBanco" class="mb-8">
+        <div class="mb-4">
+          <h2 class="flex items-center gap-2 text-xl font-bold">
+            <i class="fa-solid fa-chart-line text-cti-cyan" aria-hidden="true"></i>
+            Desempenho comercial
+          </h2>
+
+          <p class="mt-1 text-sm text-cti-muted">
+            Indicadores estat&iacute;sticos processados pelo Python.
+          </p>
+        </div>
+
+        <div class="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-2">
+          <article
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
+            style="--indicador-cor: #22D3EE"
+          >
+            <h3 class="font-semibold">Faturamento por consultor</h3>
+            <p class="mb-5 mt-1 text-sm text-cti-muted">
+              Faturamento anual dos clientes sob gest&atilde;o.
+            </p>
+
+            <div
+              v-if="dadosConsultores.length"
+              class="overflow-y-auto"
+              style="max-height: 420px"
+            >
+              <div
+                class="relative"
+                :style="{ height: Math.max(288, dadosConsultores.length * 38) + 'px' }"
+              >
+                <canvas ref="consultorCanvas" aria-label="Faturamento por consultor"></canvas>
+              </div>
+            </div>
+
+            <p v-else class="py-10 text-center text-sm text-cti-muted">
+              Nenhum consultor dispon&iacute;vel.
+            </p>
+          </article>
+
+          <article
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
+            style="--indicador-cor: #2DD4BF"
+          >
+            <h3 class="font-semibold">Servi&ccedil;os mais contratados</h3>
+            <p class="mb-5 mt-1 text-sm text-cti-muted">
+              Quantidade de clientes por servi&ccedil;o.
+            </p>
+
+            <div
+              v-if="dadosServicos.length"
+              class="overflow-y-auto"
+              style="max-height: 420px"
+            >
+              <div
+                class="relative"
+                :style="{ height: Math.max(288, dadosServicos.length * 38) + 'px' }"
+              >
+                <canvas ref="servicoCanvas" aria-label="Servicos mais contratados"></canvas>
+              </div>
+            </div>
+
+            <p v-else class="py-10 text-center text-sm text-cti-muted">
+              Nenhum servi&ccedil;o dispon&iacute;vel.
+            </p>
+          </article>
+
+          <article
+            class="min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 xl:col-span-2 cti-card-hover"
+            style="--indicador-cor: #A78BFA"
+          >
+            <h3 class="font-semibold">
+              Faturamento por m&ecirc;s de contrata&ccedil;&atilde;o
+            </h3>
+
+            <p class="mb-5 mt-1 text-sm text-cti-muted">
+              Faturamento anual dos clientes agrupado pelo m&ecirc;s de contrata&ccedil;&atilde;o.
+            </p>
+
+            <div v-if="dadosFaturamentoMensal.length" class="relative h-72">
+              <canvas ref="faturamentoMensalCanvas" aria-label="Faturamento por mes de contratacao"></canvas>
+            </div>
+
+            <p v-else class="py-10 text-center text-sm text-cti-muted">
+              Nenhum dado financeiro dispon&iacute;vel.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <!-- RANKING DE CLIENTES -->
+      <section
+        v-if="estatisticasBanco"
+        class="mb-8 min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
+        style="--indicador-cor: #FBBF24"
+      >
+        <h2 class="flex items-center gap-2 text-lg font-bold">
+          <i class="fa-solid fa-trophy text-amber-400" aria-hidden="true"></i>
+          Ranking dos maiores clientes
+        </h2>
+
+        <p class="mb-5 mt-1 text-sm text-cti-muted">
+          Os cinco maiores faturamentos anuais da importa&ccedil;&atilde;o.
+        </p>
+
+        <div v-if="rankingClientes.length" class="overflow-x-auto">
+          <table class="w-full min-w-[680px] text-left text-sm">
+            <thead class="border-b border-cti-border text-cti-muted">
+              <tr>
+                <th scope="col" class="p-3">Posi&ccedil;&atilde;o</th>
+                <th scope="col" class="p-3">Cliente</th>
+                <th scope="col" class="p-3">Segmento</th>
+                <th scope="col" class="p-3">N&iacute;vel</th>
+                <th scope="col" class="p-3 text-right">Faturamento</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <tr
+                v-for="(cliente, indice) in rankingClientes"
+                :key="cliente.codigo"
+                class="border-b border-cti-border transition-colors hover:bg-cti-card"
+              >
+                <td class="p-3 font-bold" :class="indice === 0 ? 'text-amber-400' : 'text-cti-muted'">
+                  {{ indice + 1 }}&ordm;
+                </td>
+
+                <td class="p-3">
+                  <p class="font-semibold">{{ cliente.nome }}</p>
+                  <p class="mt-1 text-xs text-cti-muted">{{ cliente.codigo }}</p>
+                </td>
+
+                <td class="p-3">{{ cliente.segmento }}</td>
+                <td class="p-3">{{ cliente.nivel }}</td>
+                <td class="whitespace-nowrap p-3 text-right font-semibold">
+                  {{ formatarMoeda(cliente.faturamento) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p v-else class="py-10 text-center text-sm text-cti-muted">
+          Nenhum cliente dispon&iacute;vel para o ranking.
+        </p>
+      </section>
+
+      <section
+        v-else-if="dadosBancoDisponiveis && !carregandoBanco"
+        class="mb-8 rounded-xl border border-cti-border bg-cti-card p-4 text-sm text-cti-muted"
+        role="status"
+      >
+        Estat&iacute;sticas comerciais indispon&iacute;veis para o lote atual.
+      </section>
+
       <!-- Validação -->
       <section class="mb-8">
         <div class="mb-4">
@@ -303,11 +464,19 @@
             </div>
 
             <div
-              v-if="!tiposErrosGrafico.length"
+              v-if="dadosBancoDisponiveis"
+              class="rounded-xl border border-cti-border bg-cti-card p-5 text-sm text-cti-muted"
+            >
+              <i class="fa-solid fa-circle-info mr-2" aria-hidden="true"></i>
+              Detalhamento dos erros indispon&iacute;vel para o lote persistido.
+            </div>
+
+            <div
+              v-else-if="!tiposErrosGrafico.length"
               class="rounded-xl border border-green-400/20 bg-green-400/5 p-5 text-sm text-green-400"
             >
               <i class="fa-solid fa-circle-check mr-2" aria-hidden="true"></i>
-              Nenhum erro registrado nesta validação.
+              Nenhum erro registrado nesta valida&ccedil;&atilde;o.
             </div>
 
             <div v-else class="relative h-72">
@@ -360,16 +529,27 @@ import {
 import Chart from "chart.js/auto";
 import { useUploadStore } from "../stores/uploadStore";
 import { api } from "../services/api.js";
+import { useDashboardStore } from "../stores/dashboardStore.js";
+import SeletorImportacao from "../components/SeletorImportacao.vue";
 
 const store = useUploadStore();
+const dashboard = useDashboardStore();
+let consultaLote = 0;
+let encerrado = false;
+let polling = null;
 
 const segmentoCanvas = ref(null);
 const nivelCanvas = ref(null);
 const contratacaoCanvas = ref(null);
 const validacaoCanvas = ref(null);
 const errosCanvas = ref(null);
+const consultorCanvas = ref(null);
+const servicoCanvas = ref(null);
+const faturamentoMensalCanvas = ref(null);
+const estatisticasBanco = ref(null);
 
 const carregandoBanco = ref(false);
+const erroBanco = ref(null);
 const dadosBancoDisponiveis = ref(false);
 const indicadoresBanco = ref(null);
 const segmentosBanco = ref([]);
@@ -445,15 +625,38 @@ function normalizarAgrupamento(lista, chavesNome, chavesQuantidade) {
 }
 
 async function carregarDadosBanco() {
+  const versao = ++consultaLote;
+  const loteId = dashboard.loteSelecionadoId;
+  const atual = () => !encerrado && versao === consultaLote && loteId === dashboard.loteSelecionadoId;
+  indicadoresBanco.value = null;
+  estatisticasBanco.value = null;
+  niveisBanco.value = [];
+  segmentosBanco.value = [];
+  dadosBancoDisponiveis.value = false;
+  erroBanco.value = null;
+  if (loteId == null || dashboard.loteSelecionado?.status !== "PROCESSADO") {
+    carregandoBanco.value = false;
+    return;
+  }
+  const parametros = { params: { loteId } };
   carregandoBanco.value = true;
 
   try {
-    const [indicadoresResposta, niveisResposta, segmentosResposta] =
+    const [
+      indicadoresResposta,
+      niveisResposta,
+      segmentosResposta,
+      estatisticasResposta
+    ] =
       await Promise.all([
-        api.get("/dashboard/indicadores"),
-        api.get("/dashboard/clientes/niveis"),
-        api.get("/dashboard/clientes/segmentos")
+        api.get("/dashboard/indicadores", parametros),
+        api.get("/dashboard/clientes/niveis", parametros),
+        api.get("/dashboard/clientes/segmentos", parametros),
+        api.get("/dashboard/estatisticas", parametros)
       ]);
+    if (!atual()) return;
+    if (String(indicadoresResposta.data?.loteId) !== String(loteId)) throw new Error("Lote divergente.");
+
 
     const indicadores = indicadoresResposta?.data ?? indicadoresResposta;
     const niveis = extrairLista(niveisResposta, [
@@ -464,6 +667,16 @@ async function carregarDadosBanco() {
     ]);
 
     indicadoresBanco.value = indicadores ?? null;
+
+    const resultado = estatisticasResposta?.data;
+
+    estatisticasBanco.value =
+      resultado?.temDados === true &&
+      indicadores?.temDados === true &&
+      resultado.loteId != null &&
+      String(resultado.loteId) === String(indicadores.loteId)
+        ? resultado.estatisticas
+        : null;
     niveisBanco.value = normalizarAgrupamento(
       niveis,
       ["nivel", "nome", "categoria", "label", "chave"],
@@ -476,18 +689,19 @@ async function carregarDadosBanco() {
       ["quantidade", "total", "totalClientes", "clientes", "valor"]
     ).sort((a, b) => b[1] - a[1]);
 
-    dadosBancoDisponiveis.value =
-      indicadores?.temDados === true ||
-      niveisBanco.value.length > 0 ||
-      segmentosBanco.value.length > 0;
+    dadosBancoDisponiveis.value = indicadores?.temDados === true;
   } catch (erro) {
+    if (!atual()) return;
+    erroBanco.value = erro;
     // Mantém a experiência local caso a sessão ou a API não esteja disponível.
     console.warn("Não foi possível carregar os gráficos do PostgreSQL:", erro);
     indicadoresBanco.value = null;
+    estatisticasBanco.value = null;
     niveisBanco.value = [];
     segmentosBanco.value = [];
     dadosBancoDisponiveis.value = false;
   } finally {
+    if (!atual()) return;
     carregandoBanco.value = false;
     await atualizarGraficos();
   }
@@ -502,11 +716,12 @@ const totalClientesGrafico = computed(() => {
 
   return Number.isFinite(valor) && valor >= 0
     ? valor
-    : store.totalClientes;
+    : 0;
 });
 
 const totalValidadosGrafico = computed(() => {
   const valor = Number(
+    indicadoresBanco.value?.totalValidos ??
     indicadoresBanco.value?.totalValidados ??
     indicadoresBanco.value?.linhasValidas ??
     indicadoresBanco.value?.validos
@@ -514,11 +729,12 @@ const totalValidadosGrafico = computed(() => {
 
   return Number.isFinite(valor) && valor >= 0
     ? valor
-    : store.totalValidados;
+    : 0;
 });
 
 const totalInvalidadosGrafico = computed(() => {
   const valor = Number(
+    indicadoresBanco.value?.totalInvalidos ??
     indicadoresBanco.value?.totalInvalidados ??
     indicadoresBanco.value?.linhasInvalidas ??
     indicadoresBanco.value?.invalidos
@@ -526,14 +742,19 @@ const totalInvalidadosGrafico = computed(() => {
 
   return Number.isFinite(valor) && valor >= 0
     ? valor
-    : store.totalInvalidados;
+    : 0;
 });
 
 const totalErrosGrafico = computed(() => {
-  const valor = Number(indicadoresBanco.value?.totalErros);
-  return Number.isFinite(valor) && valor >= 0
-    ? valor
-    : store.totalErros;
+  if (dadosBancoDisponiveis.value) {
+    const valor = indicadoresBanco.value?.totalErros;
+
+    return valor != null && Number.isFinite(Number(valor))
+      ? Number(valor)
+      : null;
+  }
+
+  return store.totalErros;
 });
 
 const percentualValidoGrafico = computed(() => {
@@ -552,12 +773,20 @@ const percentualValidoGrafico = computed(() => {
 });
 
 const temDadosGrafico = computed(() =>
-  dadosBancoDisponiveis.value || store.temDados
+  dadosBancoDisponiveis.value && !carregandoBanco.value && !dashboard.erroLotes && dashboard.loteSelecionado?.status === "PROCESSADO" && String(indicadoresBanco.value?.loteId) === String(dashboard.loteSelecionadoId)
 );
 
 // Agrupamento de clientes por segmento: PostgreSQL primeiro, Pinia como fallback.
 const dadosSegmentos = computed(() => {
-  if (segmentosBanco.value.length) return segmentosBanco.value;
+  if (dadosBancoDisponiveis.value) {
+    return estatisticasBanco.value
+      ? normalizarAgrupamento(
+          estatisticasBanco.value.porSegmento ?? [],
+          ["segmento"],
+          ["clientes"]
+        ).sort((a, b) => b[1] - a[1])
+      : segmentosBanco.value;
+  }
 
   const contagem = new Map();
 
@@ -572,8 +801,18 @@ const dadosSegmentos = computed(() => {
 
 // Níveis permitidos: A até Z.
 const dadosNiveis = computed(() => {
-  if (niveisBanco.value.length) {
-    return niveisBanco.value.filter(([nivel]) => /^[A-Z]$/.test(nivel.toUpperCase()));
+  if (dadosBancoDisponiveis.value) {
+    const lista = estatisticasBanco.value
+      ? normalizarAgrupamento(
+          estatisticasBanco.value.porNivel ?? [],
+          ["nivel"],
+          ["clientes"]
+        )
+      : niveisBanco.value;
+
+    return lista
+      .filter(([nivel]) => /^[A-Z]$/.test(nivel.toUpperCase()))
+      .sort(([a], [b]) => a.localeCompare(b));
   }
 
   const contagem = new Map();
@@ -590,9 +829,15 @@ const dadosNiveis = computed(() => {
   return [...contagem.entries()].sort(([a], [b]) => a.localeCompare(b));
 });
 
-// Agrupa contratações por mês e ano. Os registros ainda vêm da planilha em memória;
-// a persistência dos clientes será conectada junto ao fluxo de importação/ETL.
+// Prioriza as estatisticas persistidas do lote atual.
 const dadosContratacoes = computed(() => {
+  if (dadosBancoDisponiveis.value) {
+    return (estatisticasBanco.value?.porMes ?? [])
+      .filter(item => /^\d{4}-(0[1-9]|1[0-2])$/.test(item.mes))
+      .map(item => [item.mes, Number(item.clientes) || 0])
+      .sort(([a], [b]) => a.localeCompare(b));
+  }
+
   const contagem = {};
 
   for (const cliente of store.dadosTratados) {
@@ -619,10 +864,181 @@ const dadosContratacoes = computed(() => {
 });
 
 const tiposErrosGrafico = computed(() =>
-  Object.entries(store.tiposErros || {})
+  Object.entries(
+    dadosBancoDisponiveis.value ? {} : (store.tiposErros || {})
+  )
     .filter(([, quantidade]) => Number(quantidade) > 0)
     .sort((a, b) => b[1] - a[1])
 );
+
+
+const dadosConsultores = computed(() =>
+  (estatisticasBanco.value?.porConsultor ?? [])
+    .map(item => [
+      String(item.consultor ?? ""),
+      Number(item.faturamentoTotal ?? item.total)
+    ])
+    .filter(([nome, valor]) => nome && Number.isFinite(valor) && valor >= 0)
+    .sort((a, b) => b[1] - a[1])
+);
+
+const dadosServicos = computed(() =>
+  normalizarAgrupamento(
+    estatisticasBanco.value?.porServico ?? [],
+    ["servico"],
+    ["contratos"]
+  ).sort((a, b) => b[1] - a[1])
+);
+
+const dadosFaturamentoMensal = computed(() =>
+  (estatisticasBanco.value?.porMes ?? [])
+    .filter(item => /^\d{4}-(0[1-9]|1[0-2])$/.test(item.mes))
+    .map(item => [item.mes, Number(item.faturamento)])
+    .filter(([, valor]) => Number.isFinite(valor) && valor >= 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+);
+
+const rankingClientes = computed(() =>
+  [...(estatisticasBanco.value?.topClientes ?? [])]
+    .sort((a, b) => Number(b.faturamento) - Number(a.faturamento))
+    .slice(0, 5)
+);
+
+const moedaBRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL"
+});
+
+function formatarMoeda(valor) {
+  return valor != null && Number.isFinite(Number(valor))
+    ? moedaBRL.format(Number(valor))
+    : "N/D";
+}
+
+function formatarMes(chave) {
+  const [ano, mes] = chave.split("-");
+  return `${mes}/${ano}`;
+}
+
+function criarBarrasComerciais(canvas, lista, cor, monetario) {
+  if (!canvas || !lista.length) return;
+
+  const opcoes = opcoesComuns();
+
+  adicionarGrafico(canvas, {
+    type: "bar",
+    data: {
+      labels: lista.map(([nome]) => nome),
+      datasets: [{
+        label: monetario ? "Faturamento" : "Contratos",
+        data: lista.map(([, valor]) => valor),
+        backgroundColor: cor,
+        borderRadius: 6,
+        maxBarThickness: 40
+      }]
+    },
+    options: {
+      ...opcoes,
+      indexAxis: "y",
+      plugins: {
+        ...opcoes.plugins,
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: contexto => monetario
+              ? formatarMoeda(contexto.parsed.x)
+              : `${contexto.parsed.x} contratos`
+          }
+        }
+      },
+      scales: {
+        x: {
+          beginAtZero: true,
+          ticks: {
+            color: cores.muted,
+            ...(monetario
+              ? { callback: valor => formatarMoeda(valor) }
+              : { precision: 0 })
+          },
+          grid: { color: cores.grid }
+        },
+        y: {
+          ticks: { color: cores.muted },
+          grid: { display: false }
+        }
+      }
+    }
+  });
+}
+
+function criarGraficosComerciais() {
+  criarBarrasComerciais(
+    consultorCanvas.value,
+    dadosConsultores.value,
+    cores.cyan,
+    true
+  );
+
+  criarBarrasComerciais(
+    servicoCanvas.value,
+    dadosServicos.value,
+    cores.turquoise,
+    false
+  );
+
+  if (
+    faturamentoMensalCanvas.value &&
+    dadosFaturamentoMensal.value.length
+  ) {
+    const opcoes = opcoesComuns();
+
+    adicionarGrafico(faturamentoMensalCanvas.value, {
+      type: "line",
+      data: {
+        labels: dadosFaturamentoMensal.value.map(
+          ([mes]) => formatarMes(mes)
+        ),
+        datasets: [{
+          label: "Faturamento anual agrupado",
+          data: dadosFaturamentoMensal.value.map(
+            ([, valor]) => valor
+          ),
+          borderColor: cores.purple,
+          backgroundColor: "rgba(167, 139, 250, 0.12)",
+          pointBackgroundColor: cores.purple,
+          pointRadius: 4,
+          tension: 0.3,
+          fill: true
+        }]
+      },
+      options: {
+        ...opcoes,
+        plugins: {
+          ...opcoes.plugins,
+          tooltip: {
+            callbacks: {
+              label: contexto => formatarMoeda(contexto.parsed.y)
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: { color: cores.muted },
+            grid: { display: false }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              color: cores.muted,
+              callback: valor => formatarMoeda(valor)
+            },
+            grid: { color: cores.grid }
+          }
+        }
+      }
+    });
+  }
+}
 
 function opcoesComuns() {
   return {
@@ -655,6 +1071,8 @@ function criarGraficos() {
   destruirGraficos();
 
   if (!temDadosGrafico.value) return;
+
+  criarGraficosComerciais();
 
   const opcoes = opcoesComuns();
 
@@ -801,7 +1219,11 @@ async function atualizarGraficos() {
 }
 
 onMounted(async () => {
-  await carregarDadosBanco();
+  await dashboard.carregarLotes();
+  if (encerrado) return;
+  polling = setInterval(() => {
+    if (dashboard.loteProcessando) void dashboard.carregarLotes();
+  }, 5000);
   await atualizarGraficos();
 });
 
@@ -814,13 +1236,23 @@ watch(
     store.temDados,
     indicadoresBanco.value,
     segmentosBanco.value,
-    niveisBanco.value
+    niveisBanco.value,
+    estatisticasBanco.value
   ],
   atualizarGraficos,
   { deep: true }
 );
 
+watch(
+  [() => dashboard.loteSelecionadoId, () => dashboard.loteSelecionado?.status, () => dashboard.revisao],
+  () => { if (!encerrado) void carregarDadosBanco(); },
+  { immediate: true }
+);
+
 onBeforeUnmount(() => {
+  encerrado = true;
+  consultaLote++;
+  clearInterval(polling);
   versaoAtualizacao++;
   destruirGraficos();
 });

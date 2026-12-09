@@ -1,3 +1,4 @@
+import { useDashboardStore } from "./dashboardStore.js";
 import { defineStore } from 'pinia'
 import { api, limparCsrf } from '../services/api'
 
@@ -27,6 +28,7 @@ export const useAuthStore = defineStore('auth', {
 
   actions: {
     limparSessaoLocal() {
+      useDashboardStore().limpar()
       versaoAutenticacao++
 
       this.usuario = null

@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.cti.provedor.service.DashboardService;
@@ -31,40 +32,50 @@ public class DashboardController {
      * Retorna os indicadores da importação mais recente.
      */
     @GetMapping("/indicadores")
-    public Map<String, Object> consultarIndicadores() {
-        return dashboardService.consultarIndicadores();
+    public Map<String, Object> consultarIndicadores(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarIndicadores(loteId);
     }
 
     /**
      * Retorna a distribuição de clientes por nível.
      */
     @GetMapping("/clientes/niveis")
-    public List<Map<String, Object>> consultarClientesPorNivel() {
-        return dashboardService.consultarClientesPorNivel();
+    public List<Map<String, Object>> consultarClientesPorNivel(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarClientesPorNivel(loteId);
     }
 
     /**
      * Retorna a distribuição de clientes por segmento.
      */
     @GetMapping("/clientes/segmentos")
-    public List<Map<String, Object>> consultarClientesPorSegmento() {
-        return dashboardService.consultarClientesPorSegmento();
+    public List<Map<String, Object>> consultarClientesPorSegmento(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarClientesPorSegmento(loteId);
     }
 
     /**
      * Retorna a distribuição geográfica de clientes por UF.
      */
     @GetMapping("/clientes/ufs")
-    public List<Map<String, Object>> consultarClientesPorUF() {
-        return dashboardService.consultarClientesPorUF();
+    public List<Map<String, Object>> consultarClientesPorUF(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarClientesPorUF(loteId);
     }
 
     /**
      * Retorna os primeiros clientes da importação mais recente.
      */
     @GetMapping("/clientes/resumo")
-    public List<Map<String, Object>> consultarClientesResumo() {
-        return dashboardService.consultarClientesResumo();
+    public List<Map<String, Object>> consultarClientesResumo(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarClientesResumo(loteId);
     }
 
     /**
@@ -106,4 +117,21 @@ public class DashboardController {
     public List<Map<String, Object>> consultarQuantidadeRegistros() {
         return dashboardService.consultarQuantidadeRegistros();
     }
+
+    /**
+     * Retorna os indicadores estatisticos calculados pelo Python.
+     */
+    @GetMapping("/estatisticas")
+    public Map<String, Object> consultarEstatisticas(
+        @RequestParam(name = "loteId", required = false) Long loteId
+    ) {
+        return dashboardService.consultarEstatisticas(loteId);
+    }
+
+
+    @GetMapping("/lotes")
+    public List<Map<String, Object>> consultarLotes() {
+        return dashboardService.consultarLotes();
+    }
+
 }

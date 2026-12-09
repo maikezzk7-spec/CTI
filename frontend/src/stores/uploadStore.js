@@ -1,3 +1,4 @@
+import { useDashboardStore } from "./dashboardStore.js";
 import { defineStore } from "pinia";
 import { api } from "../services/api.js";
 import { validarEstruturaArquivo } from "../utils/validarEstruturaArquivo.js";
@@ -520,6 +521,7 @@ export const useUploadStore = defineStore("upload", {
           );
         }
 
+        useDashboardStore().limpar();
         this.resultadoServidor = data;
         this.enviado = true;
 

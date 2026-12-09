@@ -55,7 +55,9 @@ O sistema permite:
 
 O Dashboard apresenta uma visão geral dos dados, incluindo:
 
-- Total de clientes.
+- Total de registros.
+- Registros válidos e inválidos.
+- Taxa de aprovação.
 - Faturamento total.
 - Indicadores financeiros.
 - Distribuição dos clientes por segmento.
@@ -403,3 +405,44 @@ https://github.com/maikezzk7-spec/CTI
 ---
 
 **Projeto CTI Insights — Desenvolvimento Front-end | SENAI Roberto Mange — 2026.**
+
+## Atualizacao - Dashboard integrado
+
+### Selecao de importacoes
+
+- Seletor compartilhado entre Dashboard e Graficos.
+- Consulta das importacoes armazenadas no Azure PostgreSQL.
+- Identificacao dos lotes pelo ID, arquivo e status.
+- Selecao inicial da importacao processada mais recente.
+- Atualizacao automatica da lista durante o processamento.
+- Separacao dos resultados de cada lote.
+- Limpeza da selecao ao encerrar a sessao.
+- Ocultacao dos indicadores de lotes com erro.
+
+### Indicadores financeiros
+
+- Faturamento total.
+- Faturamento medio.
+- Mediana.
+- Desvio padrao.
+
+### Analises complementares
+
+- Faturamento por consultor.
+- Servicos mais contratados.
+- Evolucao mensal.
+- Ranking de clientes por faturamento.
+- Insights gerados pelo Python.
+
+### Novos arquivos
+
+- `src/stores/dashboardStore.js`
+- `src/components/SeletorImportacao.vue`
+
+### Validacao tecnica
+
+- Build de producao aprovado.
+- 714 modulos compilados.
+- Nenhuma vulnerabilidade detectada pelo npm audit.
+- Seletor de importacoes validado no navegador.
+- Otimizacao adicional do bundle prevista como melhoria futura.

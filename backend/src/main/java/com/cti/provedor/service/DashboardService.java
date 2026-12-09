@@ -1,16 +1,22 @@
 package com.cti.provedor.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class DashboardService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public DashboardService(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
@@ -20,6 +26,12 @@ public class DashboardService {
      * Retorna os indicadores da importação mais recente.
      */
     public Map<String, Object> consultarIndicadores() {
+        return consultarIndicadores(null);
+    }
+
+    public Map<String, Object> consultarIndicadores(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
 
         String sql = """
             WITH ultimo_lote AS (
@@ -27,6 +39,7 @@ public class DashboardService {
                        total_linhas, linhas_validas,
                        linhas_invalidas, linhas_com_aviso
                 FROM public.upload_lote
+                WHERE id = ?
                 ORDER BY enviado_em DESC, id DESC
                 LIMIT 1
             )
@@ -54,7 +67,7 @@ public class DashboardService {
             """;
 
         List<Map<String, Object>> resultado =
-            jdbcTemplate.queryForList(sql);
+            jdbcTemplate.queryForList(sql, loteSelecionado);
 
         Map<String, Object> resposta = new LinkedHashMap<>();
 
@@ -95,6 +108,12 @@ public class DashboardService {
      * Retorna a distribuição de clientes por nível.
      */
     public List<Map<String, Object>> consultarClientesPorNivel() {
+        return consultarClientesPorNivel(null);
+    }
+
+    public List<Map<String, Object>> consultarClientesPorNivel(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
 
         String sql = """
             SELECT
@@ -104,6 +123,7 @@ public class DashboardService {
             WHERE lote_id = (
                 SELECT id
                 FROM public.upload_lote
+                WHERE id = ?
                 ORDER BY enviado_em DESC, id DESC
                 LIMIT 1
             )
@@ -111,13 +131,19 @@ public class DashboardService {
             ORDER BY nivel
             """;
 
-        return jdbcTemplate.queryForList(sql);
+        return jdbcTemplate.queryForList(sql, loteSelecionado);
     }
 
     /**
      * Retorna a distribuição de clientes por segmento.
      */
     public List<Map<String, Object>> consultarClientesPorSegmento() {
+        return consultarClientesPorSegmento(null);
+    }
+
+    public List<Map<String, Object>> consultarClientesPorSegmento(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
 
         String sql = """
             SELECT
@@ -127,6 +153,7 @@ public class DashboardService {
             WHERE lote_id = (
                 SELECT id
                 FROM public.upload_lote
+                WHERE id = ?
                 ORDER BY enviado_em DESC, id DESC
                 LIMIT 1
             )
@@ -134,13 +161,19 @@ public class DashboardService {
             ORDER BY total DESC, segmento
             """;
 
-        return jdbcTemplate.queryForList(sql);
+        return jdbcTemplate.queryForList(sql, loteSelecionado);
     }
 
     /**
      * Retorna a distribuição geográfica por UF.
      */
     public List<Map<String, Object>> consultarClientesPorUF() {
+        return consultarClientesPorUF(null);
+    }
+
+    public List<Map<String, Object>> consultarClientesPorUF(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
 
         String sql = """
             SELECT
@@ -150,6 +183,7 @@ public class DashboardService {
             WHERE lote_id = (
                 SELECT id
                 FROM public.upload_lote
+                WHERE id = ?
                 ORDER BY enviado_em DESC, id DESC
                 LIMIT 1
             )
@@ -159,13 +193,19 @@ public class DashboardService {
             ORDER BY total DESC, uf
             """;
 
-        return jdbcTemplate.queryForList(sql);
+        return jdbcTemplate.queryForList(sql, loteSelecionado);
     }
 
     /**
      * Retorna os primeiros clientes da importação mais recente.
      */
     public List<Map<String, Object>> consultarClientesResumo() {
+        return consultarClientesResumo(null);
+    }
+
+    public List<Map<String, Object>> consultarClientesResumo(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
 
         String sql = """
             SELECT
@@ -178,6 +218,7 @@ public class DashboardService {
             WHERE lote_id = (
                 SELECT id
                 FROM public.upload_lote
+                WHERE id = ?
                 ORDER BY enviado_em DESC, id DESC
                 LIMIT 1
             )
@@ -185,7 +226,7 @@ public class DashboardService {
             LIMIT 6
             """;
 
-        return jdbcTemplate.queryForList(sql);
+        return jdbcTemplate.queryForList(sql, loteSelecionado);
     }
 
     /**
@@ -268,7 +309,8 @@ public class DashboardService {
             WHERE table_schema = 'public'
               AND table_name IN (
                 'upload_lote',
-                'cliente_importado'
+                'cliente_importado',
+                'estatistica_lote'
               )
             ORDER BY table_name, ordinal_position
             """;
@@ -311,8 +353,136 @@ public class DashboardService {
         resposta.put("status", "DISPONIVEL");
         resposta.put("indicadoresIntegrados", true);
         resposta.put("origemIndicadoresAtual", "POSTGRESQL");
-        resposta.put("persistenciaUploadIntegrada", false);
+        resposta.put("persistenciaUploadIntegrada", true);
 
         return resposta;
     }
+
+    /**
+     * Retorna as estatisticas produzidas pelo Python
+     * para o ultimo lote processado com sucesso.
+     */
+    public Map<String, Object> consultarEstatisticas() {
+        return consultarEstatisticas(null);
+    }
+
+    public Map<String, Object> consultarEstatisticas(Long loteId) {
+
+        Long loteSelecionado = resolverLote(loteId);
+
+        String sql = """
+            SELECT
+                l.id AS lote_id,
+                l.arquivo_nome,
+                e.resultado
+            FROM public.upload_lote l
+            INNER JOIN public.estatistica_lote e
+                ON e.lote_id = l.id
+            WHERE l.id = ? AND l.status = 'PROCESSADO'
+            ORDER BY l.enviado_em DESC, l.id DESC
+            LIMIT 1
+            """;
+
+        List<Map<String, Object>> registros =
+            jdbcTemplate.queryForList(sql, loteSelecionado);
+
+        Map<String, Object> resposta = new LinkedHashMap<>();
+
+        if (registros.isEmpty()) {
+            resposta.put("temDados", false);
+            resposta.put("estatisticas", null);
+            return resposta;
+        }
+
+        Map<String, Object> registro = registros.get(0);
+
+        try {
+            JsonNode estatisticas = objectMapper.readTree(
+                registro.get("resultado").toString()
+            );
+
+            if (estatisticas == null || !estatisticas.isObject()) {
+                throw new IllegalStateException(
+                    "Formato de estatisticas invalido."
+                );
+            }
+
+            resposta.put("temDados", true);
+            resposta.put("loteId", registro.get("lote_id"));
+            resposta.put("arquivoNome", registro.get("arquivo_nome"));
+            resposta.put("estatisticas", estatisticas);
+
+            return resposta;
+
+        } catch (com.fasterxml.jackson.core.JsonProcessingException erro) {
+            throw new IllegalStateException(
+                "Nao foi possivel consultar as estatisticas."
+            );
+        }
+    }
+
+
+    private Long resolverLote(Long loteId) {
+
+        if (loteId != null) {
+            if (loteId <= 0) {
+                throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Identificador de lote invalido."
+                );
+            }
+
+            List<Long> encontrados = jdbcTemplate.queryForList(
+                "SELECT id FROM public.upload_lote WHERE id = ?",
+                Long.class,
+                loteId
+            );
+
+            if (encontrados.isEmpty()) {
+                throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Importacao nao encontrada."
+                );
+            }
+
+            return encontrados.get(0);
+        }
+
+        List<Long> lotes = jdbcTemplate.queryForList(
+            """
+                SELECT id
+                FROM public.upload_lote
+                WHERE status = 'PROCESSADO'
+                ORDER BY enviado_em DESC, id DESC
+                LIMIT 1
+            """,
+            Long.class
+        );
+
+        return lotes.isEmpty() ? -1L : lotes.get(0);
+    }
+
+    public List<Map<String, Object>> consultarLotes() {
+
+        String sql = """
+            SELECT
+                id,
+                arquivo_nome,
+                TO_CHAR(
+                    enviado_em,
+                    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+                ) AS enviado_em,
+                status,
+                total_linhas,
+                linhas_validas,
+                linhas_invalidas,
+                linhas_com_aviso
+            FROM public.upload_lote
+            ORDER BY enviado_em DESC, id DESC
+            LIMIT 20
+            """;
+
+        return jdbcTemplate.queryForList(sql);
+    }
+
 }

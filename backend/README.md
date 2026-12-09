@@ -358,3 +358,53 @@ https://github.com/maikezzk7-spec/CTI
 ---
 
 **Projeto CTI Insights — Desenvolvimento Back-end | SENAI Roberto Mange — 2026.**
+
+## Atualizacao - Dashboard integrado
+
+O backend disponibiliza os resultados estatisticos
+processados pelo Python e armazenados no PostgreSQL.
+
+### Novos endpoints
+
+| Metodo | Endpoint | Finalidade |
+|---|---|---|
+| GET | /api/dashboard/lotes | Listar importacoes |
+| GET | /api/dashboard/estatisticas | Consultar resultados estatisticos |
+
+### Consulta por lote
+
+Os seguintes endpoints aceitam o parametro opcional `loteId`:
+
+- `/api/dashboard/indicadores`
+- `/api/dashboard/estatisticas`
+- `/api/dashboard/clientes/niveis`
+- `/api/dashboard/clientes/segmentos`
+- `/api/dashboard/clientes/ufs`
+- `/api/dashboard/clientes/resumo`
+
+Exemplo:
+
+`GET /api/dashboard/estatisticas?loteId=3`
+
+Na ausencia do parametro, a consulta prioriza o lote
+processado mais recente.
+
+Identificadores invalidos retornam HTTP 400.
+Lotes inexistentes retornam HTTP 404.
+
+As consultas utilizam SQL parametrizado e permanecem
+protegidas pelos mecanismos de autenticacao da API.
+
+### Validacao tecnica
+
+| Suite | Testes aprovados |
+|---|---:|
+| ClienteValidacaoServiceTest | 54 |
+| PythonEtlServiceTest | 48 |
+| RevogacaoTokenServiceTest | 8 |
+| UsuarioServiceTest | 12 |
+| Total | 122 |
+
+Resultado: zero falhas, zero erros e zero testes ignorados.
+
+Compilacao Maven e geracao do JAR concluidas com sucesso.

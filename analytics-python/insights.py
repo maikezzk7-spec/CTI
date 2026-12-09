@@ -10,10 +10,33 @@ def brl(valor) -> str:                                                          
 def _virg(x) -> str:                                                                # _virg: troca o ponto decimal por vírgula
     return str(x).replace(".", ",")                                                 # 25.0 vira "25,0"
 
+def _clientes(quantidade) -> str:
+    return f"{quantidade} cliente" if quantidade == 1 else f"{quantidade} clientes"
+
+
 def gerar_insights(resumo, por_segmento, por_nivel, por_consultor, por_servico, por_mes, correlacao) -> list[str]:  # gerar_insights: monta frases em português com os achados
     ins: list[str] = []                                                             # lista de frases
-    top = por_segmento[0]                                                           # segmento com mais clientes
-    ins.append(f"O segmento {top['segmento']} concentra a maior carteira: {top['clientes']} clientes ({_virg(top['percentual'])}%).")  # frase do segmento
+
+    if por_segmento:
+        maior = max(e["clientes"] for e in por_segmento)
+        lideres = [
+            e for e in por_segmento
+            if e["clientes"] == maior
+        ]
+        quantidade = _clientes(maior)
+
+        if len(lideres) == 1:
+            top = lideres[0]
+            ins.append(
+                f"O segmento {top['segmento']} possui a maior carteira: "
+                f"{quantidade} ({_virg(top['percentual'])}%)."
+            )
+        else:
+            nomes = ", ".join(e["segmento"] for e in lideres)
+            ins.append(
+                f"Há empate entre {len(lideres)} segmentos "
+                f"({nomes}), com {quantidade} em cada."
+            )
 
     media, mediana = resumo["media"], resumo["mediana"]
     if media is not None and mediana is not None:
@@ -24,17 +47,68 @@ def gerar_insights(resumo, por_segmento, por_nivel, por_consultor, por_servico, 
         else:
             ins.append(f"Média ({brl(media)}) e mediana ({brl(mediana)}) são próximas; isso não implica baixa dispersão.")
 
+
     if por_nivel:
-        destaque = max(por_nivel, key=lambda n: n["faturamentoTotal"])
-        ins.append(f"O nível {destaque['nivel']} possui o maior faturamento total ({brl(destaque['faturamentoTotal'])}), "
-                   f"com {destaque['clientes']} clientes.")
+        maior = max(e["faturamentoTotal"] for e in por_nivel)
+        lideres = [
+            e for e in por_nivel
+            if e["faturamentoTotal"] == maior
+        ]
 
-    maior = max(por_consultor, key=lambda c: c["faturamentoTotal"])                 # consultor com maior faturamento
-    ins.append(f"{maior['consultor']} é o consultor com maior faturamento sob gestão ({brl(maior['faturamentoTotal'])}, {maior['clientes']} clientes).")  # frase do consultor
+        if len(lideres) == 1:
+            e = lideres[0]
+            ins.append(
+                f"O nível {e['nivel']} possui o maior faturamento "
+                f"total ({brl(maior)}), com {_clientes(e['clientes'])}."
+            )
+        else:
+            nomes = ", ".join(e["nivel"] for e in lideres)
+            ins.append(
+                f"Os níveis {nomes} estão empatados "
+                f"no maior faturamento total: {brl(maior)} cada."
+            )
 
-    if por_servico:                                                                 # se há serviços
-        s = por_servico[0]                                                          # o mais contratado
-        ins.append(f"{s['servico']} é o serviço mais contratado: presente em {s['contratos']} clientes ({_virg(s['percentual'])}%).")  # frase do serviço
+    if por_consultor:
+        maior = max(e["faturamentoTotal"] for e in por_consultor)
+        lideres = [
+            e for e in por_consultor
+            if e["faturamentoTotal"] == maior
+        ]
+
+        if len(lideres) == 1:
+            e = lideres[0]
+            ins.append(
+                f"{e['consultor']} possui o maior faturamento sob "
+                f"gestão ({brl(maior)}, {_clientes(e['clientes'])})."
+            )
+        else:
+            nomes = ", ".join(e["consultor"] for e in lideres)
+            ins.append(
+                f"Há empate entre os consultores {nomes}, "
+                f"com {brl(maior)} sob gestão cada."
+            )
+
+    if por_servico:
+        maior = max(e["contratos"] for e in por_servico)
+        lideres = [
+            e for e in por_servico
+            if e["contratos"] == maior
+        ]
+
+        if len(lideres) == 1:
+            e = lideres[0]
+            ins.append(
+                f"{e['servico']} é o serviço mais contratado: "
+                f"presente em {_clientes(maior)} "
+                f"({_virg(e['percentual'])}%)."
+            )
+        else:
+            nomes = ", ".join(e["servico"] for e in lideres)
+            ins.append(
+                f"Os serviços {nomes} estão empatados "
+                f"em contratações, presentes em "
+                f"{_clientes(maior)} cada."
+            )
 
     if por_mes:                                                                     # se há meses
         pico = max(e["clientes"] for e in por_mes)                                  # maior número de contratações em um mês

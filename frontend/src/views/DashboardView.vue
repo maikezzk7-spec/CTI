@@ -20,6 +20,8 @@ import { CanvasRenderer } from "echarts/renderers";
 
 import { useUploadStore } from "../stores/uploadStore.js";
 import { api } from "../services/api.js";
+import { useDashboardStore } from "../stores/dashboardStore.js";
+import SeletorImportacao from "../components/SeletorImportacao.vue";
 import mapaBrasilUrl from "../assets/maps/brazil-states-optimized.geojson?url";
 
 echarts.use([
@@ -30,6 +32,10 @@ echarts.use([
 ]);
 
 const store = useUploadStore();
+const dashboard = useDashboardStore();
+let consultaLote = 0;
+let encerrado = false;
+let polling = null;
 // Controle do carregamento geográfico.
 const mapaDisponivel = ref(false);
 const carregandoMapa = ref(true);
@@ -61,6 +67,7 @@ let atualizacaoPendente = 0;
 // Os dados persistidos no PostgreSQL têm prioridade quando existe um lote.
 // Enquanto não houver importação no banco, o Dashboard usa o Pinia local.
 const indicadoresBanco = ref(null);
+const estatisticasBanco = ref(null);
 const niveisBanco = ref([]);
 const segmentosBanco = ref([]);
 const estadosBanco = ref([]);
@@ -73,10 +80,25 @@ const dadosBancoAtivos = computed(
 );
 
 const temDadosDashboard = computed(
-  () => dadosBancoAtivos.value || store.temDados
+  () => dadosBancoAtivos.value && !carregandoBanco.value && !dashboard.erroLotes && dashboard.loteSelecionado?.status === "PROCESSADO" && String(indicadoresBanco.value?.loteId) === String(dashboard.loteSelecionadoId)
 );
 
 async function carregarDadosDashboard() {
+  const versao = ++consultaLote;
+  const loteId = dashboard.loteSelecionadoId;
+  const atual = () => !encerrado && versao === consultaLote && loteId === dashboard.loteSelecionadoId;
+  indicadoresBanco.value = null;
+  estatisticasBanco.value = null;
+  niveisBanco.value = [];
+  segmentosBanco.value = [];
+  estadosBanco.value = [];
+  clientesBanco.value = [];
+  erroBanco.value = null;
+  if (loteId == null || dashboard.loteSelecionado?.status !== "PROCESSADO") {
+    carregandoBanco.value = false;
+    return;
+  }
+  const parametros = { params: { loteId } };
   carregandoBanco.value = true;
   erroBanco.value = null;
 
@@ -86,16 +108,32 @@ async function carregarDadosDashboard() {
       respostaNiveis,
       respostaSegmentos,
       respostaUFs,
-      respostaClientes
+      respostaClientes,
+      respostaEstatisticas
     ] = await Promise.all([
-      api.get("/dashboard/indicadores"),
-      api.get("/dashboard/clientes/niveis"),
-      api.get("/dashboard/clientes/segmentos"),
-      api.get("/dashboard/clientes/ufs"),
-      api.get("/dashboard/clientes/resumo")
+      api.get("/dashboard/indicadores", parametros),
+      api.get("/dashboard/clientes/niveis", parametros),
+      api.get("/dashboard/clientes/segmentos", parametros),
+      api.get("/dashboard/clientes/ufs", parametros),
+      api.get("/dashboard/clientes/resumo", parametros),
+      api.get("/dashboard/estatisticas", parametros)
     ]);
+    if (!atual()) return;
+    if (String(respostaIndicadores.data?.loteId) !== String(loteId)) throw new Error("Lote divergente.");
+
 
     indicadoresBanco.value = respostaIndicadores.data;
+
+    const resultadoEstatisticas = respostaEstatisticas?.data;
+
+    estatisticasBanco.value =
+      resultadoEstatisticas?.temDados === true &&
+      respostaIndicadores.data?.temDados === true &&
+      resultadoEstatisticas.loteId != null &&
+      String(resultadoEstatisticas.loteId) ===
+        String(respostaIndicadores.data.loteId)
+        ? resultadoEstatisticas.estatisticas
+        : null;
     niveisBanco.value = Array.isArray(respostaNiveis.data)
       ? respostaNiveis.data
       : [];
@@ -109,8 +147,11 @@ async function carregarDadosDashboard() {
       ? respostaClientes.data
       : [];
   } catch (erro) {
+    if (!atual()) return;
+    erroBanco.value = erro;
     erroBanco.value = erro;
     indicadoresBanco.value = null;
+    estatisticasBanco.value = null;
     niveisBanco.value = [];
     segmentosBanco.value = [];
     estadosBanco.value = [];
@@ -121,6 +162,7 @@ async function carregarDadosDashboard() {
       erro
     );
   } finally {
+    if (!atual()) return;
     carregandoBanco.value = false;
   }
 }
@@ -344,7 +386,7 @@ const clientesResumo = computed(() => {
 });
 
 const errosResumo = computed(() =>
-  Object.entries(store.tiposErros || {})
+  Object.entries(dadosBancoAtivos.value ? {} : (store.tiposErros || {}))
     .map(([nome, valor]) => ({
       nome,
       total: Number(valor) || 0
@@ -360,7 +402,7 @@ const errosResumo = computed(() =>
 
 const indicadores = computed(() => [
   {
-    titulo: "Total de clientes",
+    titulo: "Total de registros",
     valor: formatarNumero(totalClientes.value),
     icone: "fa-users",
     cor: "#22D3EE"
@@ -384,6 +426,59 @@ const indicadores = computed(() => [
     cor: "#60A5FA"
   }
 ]);
+
+
+// ============================================
+// INDICADORES FINANCEIROS - PYTHON
+// ============================================
+
+const resumoFinanceiro = computed(
+  () => estatisticasBanco.value?.resumo ?? null
+);
+
+function formatarMoeda(valor) {
+  if (valor == null || !Number.isFinite(Number(valor))) {
+    return "N\u00e3o dispon\u00edvel";
+  }
+
+  return new Intl.NumberFormat("pt-BR", {
+    style: "currency",
+    currency: "BRL"
+  }).format(Number(valor));
+}
+
+const indicadoresFinanceiros = computed(() => {
+  const resumo = resumoFinanceiro.value;
+
+  if (!resumo) return [];
+
+  return [
+    {
+      titulo: "Faturamento total",
+      valor: formatarMoeda(resumo.faturamentoTotal),
+      icone: "fa-wallet",
+      cor: "#34D399"
+    },
+    {
+      titulo: "Faturamento m\u00e9dio",
+      valor: formatarMoeda(resumo.media),
+      icone: "fa-chart-line",
+      cor: "#22D3EE"
+    },
+    {
+      titulo: "Mediana",
+      valor: formatarMoeda(resumo.mediana),
+      icone: "fa-chart-column",
+      cor: "#A78BFA"
+    },
+    {
+      titulo: "Desvio padr\u00e3o",
+      valor: formatarMoeda(resumo.desvioPadrao),
+      icone: "fa-chart-simple",
+      cor: "#FBBF24"
+    }
+  ];
+});
 
 // ============================================
 // INDICADORES EXECUTIVOS
@@ -1132,11 +1227,24 @@ onMounted(async () => {
     atualizarPreferenciaMovimento
   );
 
-  await carregarDadosDashboard();
+  await dashboard.carregarLotes();
+  if (encerrado) return;
+  polling = setInterval(() => {
+    if (dashboard.loteProcessando) void dashboard.carregarLotes();
+  }, 5000);
   await atualizarVisualizacoes();
 });
 
+watch(
+  [() => dashboard.loteSelecionadoId, () => dashboard.loteSelecionado?.status, () => dashboard.revisao],
+  () => { if (!encerrado) void carregarDadosDashboard(); },
+  { immediate: true }
+);
+
 onBeforeUnmount(() => {
+  encerrado = true;
+  consultaLote++;
+  clearInterval(polling);
   dashboardDesmontado = true;
   controladorMapa.abort();
   atualizacaoPendente++;
@@ -1149,6 +1257,26 @@ onBeforeUnmount(() => {
     atualizarPreferenciaMovimento
   );
 });
+
+// Insights estatisticos persistidos pelo Python.
+const insightsExpandidos = ref(false);
+
+const insightsDashboard = computed(() => {
+  const lista = estatisticasBanco.value?.insights;
+
+  return Array.isArray(lista)
+    ? lista.filter(
+        item => typeof item === "string" && item.trim()
+      )
+    : [];
+});
+
+const insightsVisiveis = computed(() =>
+  insightsExpandidos.value
+    ? insightsDashboard.value
+    : insightsDashboard.value.slice(0, 3)
+);
+
 </script>
 
 <template>
@@ -1169,12 +1297,16 @@ onBeforeUnmount(() => {
         Visão executiva dos indicadores da planilha atual.
       </p>
     </header>
+    <SeletorImportacao class="mb-6" />
+    <section v-if="carregandoBanco || dashboard.carregandoLotes && !dashboard.loteSelecionado" role="status" class="p-5 text-cti-muted">Carregando importação...</section>
+    <section v-else-if="erroBanco || dashboard.erroLotes" role="alert" class="p-5 text-red-500">Não foi possível carregar a importação. Utilize Atualizar.</section>
+    <section v-else-if="dashboard.loteSelecionado && dashboard.loteSelecionado.status !== 'PROCESSADO'" class="p-5 text-cti-muted">Esta importação ainda não possui resultados disponíveis.</section>
 
     <!-- ===================================== -->
     <!-- ESTADO VAZIO -->
     <!-- ===================================== -->
     <section
-      v-if="!temDadosDashboard"
+      v-else-if="!temDadosDashboard"
       class="rounded-2xl border border-dashed border-cti-border bg-cti-sidebar px-5 py-12 text-center sm:px-8"
     >
       <div
@@ -1280,6 +1412,72 @@ onBeforeUnmount(() => {
             Dados da importação atual
           </p>
         </article>
+      </div>
+
+
+      <!-- INDICADORES FINANCEIROS -->
+      <section
+        v-if="indicadoresFinanceiros.length"
+        aria-labelledby="indicadores-financeiros"
+        class="space-y-3"
+      >
+        <div class="flex items-center gap-2">
+          <i
+            class="fa-solid fa-chart-line text-cti-cyan"
+            aria-hidden="true"
+          ></i>
+
+          <h2
+            id="indicadores-financeiros"
+            class="text-sm font-semibold text-cti-text"
+          >
+            Indicadores financeiros e estat&iacute;sticos
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <article
+            v-for="indicador in indicadoresFinanceiros"
+            :key="indicador.titulo"
+            class="dashboard-card indicador-card min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 transition-all duration-300 hover:-translate-y-0.5 motion-reduce:transform-none"
+            :style="{ '--indicador-cor': indicador.cor }"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <p class="text-sm font-medium text-cti-muted">
+                {{ indicador.titulo }}
+              </p>
+
+              <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                :style="{
+                  color: indicador.cor,
+                  backgroundColor: indicador.cor + '15'
+                }"
+              >
+                <i
+                  :class="['fa-solid', indicador.icone]"
+                  aria-hidden="true"
+                ></i>
+              </div>
+            </div>
+
+            <p class="mt-4 break-words text-xl font-bold text-cti-text 2xl:text-2xl">
+              {{ indicador.valor }}
+            </p>
+
+            <p class="mt-2 text-xs text-cti-muted">
+              Dados processados pelo Python
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <div
+        v-else-if="dadosBancoAtivos && !carregandoBanco"
+        class="rounded-xl border border-cti-border bg-cti-card p-4 text-sm text-cti-muted"
+        role="status"
+      >
+        Estat&iacute;sticas financeiras indispon&iacute;veis para o lote atual.
       </div>
 
       <!-- ===================================== -->
@@ -1968,6 +2166,75 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </article>
+
+      <!-- INSIGHTS INTELIGENTES -->
+      <section
+        v-if="insightsDashboard.length"
+        class="mt-6 min-w-0 rounded-2xl border border-cti-border bg-cti-sidebar p-5 sm:p-6 cti-card-hover"
+        style="--indicador-cor: #22D3EE"
+      >
+        <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="rounded-xl bg-cyan-400/10 p-3 text-cyan-400">
+              <i class="fa-solid fa-lightbulb text-xl" aria-hidden="true"></i>
+            </div>
+
+            <div>
+              <h2 class="text-lg font-bold">
+                Insights inteligentes
+              </h2>
+              <p class="text-sm text-cti-muted">
+                An&aacute;lises autom&aacute;ticas dos dados importados.
+              </p>
+            </div>
+          </div>
+
+          <span class="rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1 text-xs font-semibold text-cyan-400">
+            Python
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3">
+          <article
+            v-for="(insight, indice) in insightsVisiveis"
+            :key="indice"
+            class="flex items-start gap-3 rounded-xl border border-cti-border bg-cti-card p-4"
+          >
+            <div class="shrink-0 rounded-lg bg-cyan-400/10 p-2 text-cyan-400">
+              <i class="fa-solid fa-chart-line" aria-hidden="true"></i>
+            </div>
+
+            <p class="min-w-0 break-words text-sm leading-relaxed">
+              {{ insight }}
+            </p>
+          </article>
+        </div>
+
+        <button
+          v-if="insightsDashboard.length > 3"
+          type="button"
+          :aria-expanded="insightsExpandidos"
+          class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-cti-border px-4 py-3 text-sm font-semibold text-cyan-400 transition-colors hover:bg-cyan-400/10"
+          @click="insightsExpandidos = !insightsExpandidos"
+        >
+          {{
+            insightsExpandidos
+              ? "Recolher análises"
+              : `Visualizar todos os ${insightsDashboard.length} insights`
+          }}
+
+          <i
+            class="fa-solid"
+            :class="insightsExpandidos ? 'fa-chevron-up' : 'fa-chevron-down'"
+            aria-hidden="true"
+          ></i>
+        </button>
+
+        <p class="mt-4 text-xs text-cti-muted">
+          Indicadores gerados automaticamente por an&aacute;lise estat&iacute;stica.
+        </p>
+      </section>
+
     </template>
   </section>
 </template>

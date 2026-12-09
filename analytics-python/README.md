@@ -415,3 +415,39 @@ https://github.com/maikezzk7-spec/CTI
 ---
 
 **Projeto CTI Insights — Ciência de Dados | SENAI Roberto Mange — 2026.**
+
+## Atualizacao - Insights e Dashboard
+
+Os resultados estatisticos sao persistidos por lote
+e disponibilizados ao frontend por meio do Spring Boot.
+
+### Resultados disponibilizados
+
+- Indicadores financeiros e estatisticos.
+- Distribuicao por segmento e nivel.
+- Faturamento por consultor.
+- Quantidade de contratos por servico.
+- Evolucao mensal.
+- Ranking de clientes.
+- Correlacoes estatisticas.
+- Insights textuais.
+
+### Melhorias nos insights
+
+O arquivo `insights.py` recebeu melhorias para:
+
+- Identificar empates entre segmentos.
+- Identificar empates entre niveis.
+- Identificar empates entre consultores.
+- Identificar empates entre servicos.
+- Ajustar mensagens no singular e plural.
+- Tratar conjuntos de dados vazios.
+
+As melhorias sao aplicadas aos novos processamentos.
+Resultados historicos permanecem associados aos seus lotes.
+
+### Validacao tecnica
+
+- Dependencias verificadas com `pip check`.
+- Sintaxe dos modulos verificada com `py_compile`.
+- Nenhuma falha identificada nessas verificacoes.
