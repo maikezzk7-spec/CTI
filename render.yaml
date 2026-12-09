@@ -1,0 +1,81 @@
+services:
+  - type: web
+    name: cti-insights-python
+    runtime: python
+    plan: free
+    branch: master
+    rootDir: analytics-python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /saude
+    envVars:
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_SSLMODE
+        value: require
+      - key: ETL_API_KEY
+        sync: false
+      - key: UPLOAD_MAX_LINHAS
+        value: "5000"
+
+  - type: web
+    name: cti-insights-api
+    runtime: docker
+    plan: free
+    branch: master
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION_MINUTES
+        value: "480"
+      - key: AUTH_COOKIE_SECURE
+        value: "true"
+      - key: AUTH_COOKIE_SAME_SITE
+        value: Lax
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ADMIN_NOME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: UPLOAD_MAX_LINHAS
+        value: "5000"
+      - key: ETL_URL
+        sync: false
+      - key: ETL_KEY
+        sync: false
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: framework
+
+  - type: web
+    name: cti-insights
+    runtime: docker
+    plan: free
+    branch: master
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: BACKEND_HOST
+        sync: false
