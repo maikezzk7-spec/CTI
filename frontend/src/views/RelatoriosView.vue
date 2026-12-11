@@ -1,5 +1,5 @@
 <template>
-  <div class="min-w-0 space-y-6 text-cti-text">
+  <div class="cti-page cti-relatorios min-w-0 space-y-6 text-cti-text">
     <!-- Cabeçalho da página -->
     <header class="mb-8 flex flex-wrap items-start justify-between gap-4">
       <div>

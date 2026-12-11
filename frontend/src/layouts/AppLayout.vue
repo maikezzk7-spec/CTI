@@ -8,7 +8,7 @@
 
     <!-- Área principal -->
     <div
-      class="min-h-screen min-w-0 transition-all duration-300 lg:ml-60"
+      class="cti-shell min-h-screen min-w-0 transition-all duration-300 lg:ml-60"
     >
       <!-- Header -->
       <Header
@@ -17,7 +17,7 @@
 
       <!-- Conteúdo -->
       <main
-        class="mx-auto w-full max-w-[1600px] min-w-0
+        class="cti-content mx-auto w-full max-w-[1600px] min-w-0
                px-4 py-5 sm:px-6 lg:px-8 lg:py-7"
       >
         <router-view />

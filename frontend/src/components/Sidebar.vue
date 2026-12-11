@@ -8,7 +8,7 @@
 
   <!-- Sidebar -->
   <aside
-    class="fixed inset-y-0 left-0 z-50 flex w-60 flex-col
+    class="cti-sidebar-nav fixed inset-y-0 left-0 z-50 flex w-60 max-w-[85vw] flex-col
            border-r border-white/10 bg-slate-950 px-4 py-6
            text-white shadow-xl transition-transform duration-300
            lg:translate-x-0"
@@ -144,7 +144,7 @@
           class="mt-2 flex w-full items-center gap-3 rounded-lg
                  px-3 py-3 text-left text-sm text-slate-200
                  transition-colors hover:bg-white/10"
-          @click="perfilAberto = false"
+          @click="perfilAberto = false; fecharMenuMobile()"
         >
           <i
             class="fa-solid fa-user-pen w-5 text-center text-[#22D3EE]"
@@ -243,7 +243,7 @@
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-personalizacao"
-      class="w-full max-w-md rounded-2xl border border-slate-700
+      class="max-h-[calc(100dvh-2rem)] overflow-y-auto w-full max-w-md rounded-2xl border border-slate-700
              bg-slate-950 p-6 text-white shadow-2xl"
     >
       <div class="mb-6 flex items-start justify-between">

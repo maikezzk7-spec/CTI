@@ -63,3 +63,38 @@
 .cti-table-scroll::-webkit-scrollbar-corner {
   background: transparent;
 }
+
+/* CTI: responsive layout, without hiding page overflow. */
+.cti-page, .cti-content, .cti-shell { min-width: 0; }
+.cti-page :where(.grid > *, .flex > *) { min-width: 0; }
+.cti-page :where(h1,h2,h3,p,dd,label) { overflow-wrap: anywhere; }
+.cti-page :where(input,select,textarea) { max-width: 100%; }
+.cti-page :where(.cti-table-scroll,.overflow-x-auto) { max-width: 100%; min-width: 0; overscroll-behavior-x: contain; }
+.cti-page :where(canvas) { max-width: 100%; }
+.cti-sidebar-nav { overflow-y: auto; overscroll-behavior-y: contain; }
+.cti-sidebar-nav > * { flex-shrink: 0; }
+.cti-sidebar-nav > .flex-1 { min-height: 1rem; }
+.cti-page [role="dialog"] { max-height: calc(100dvh - 2rem); }
+.cti-page [role="dialog"]:not(.flex) { overflow-y: auto; }
+@media (max-width: 639px) {
+  .cti-content { padding-inline: .75rem; }
+  .cti-header > div { gap: .5rem; padding-inline: .75rem; }
+  .cti-header > div:first-child { min-height: 3.75rem; }
+  .cti-page :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),select,textarea) { font-size: 16px; }
+  .cti-content .cti-page :where(.p-5,.p-6,.p-7,.p-8) { padding: .875rem; }
+  .cti-content .cti-page :where(h1) { font-size: 1.5rem; }
+  .cti-content .cti-page :where(.text-3xl,.text-4xl) { font-size: 1.5rem; }
+  .cti-content .cti-page :where(.flex.items-center.justify-between,.flex.items-start.justify-between) { flex-wrap: wrap; }
+  .cti-home h1 { font-size: clamp(1.8rem, 8vw, 2.25rem); }
+  .cti-login section, .cti-cadastro section { min-width: 0; }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .cti-content { padding-inline: 1rem; }
+}
+@media (max-height: 800px) {
+  .cti-sidebar-nav { padding-block: .75rem; }
+  .cti-sidebar-nav > a:first-child { margin-bottom: 1rem; }
+  .cti-sidebar-nav nav { gap: .25rem; }
+  .cti-sidebar-nav nav a { padding-block: .5rem; }
+  .cti-sidebar-nav > .mt-7 { margin-top: .75rem; }
+}

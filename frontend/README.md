@@ -447,60 +447,76 @@ https://github.com/maikezzk7-spec/CTI
 - Seletor de importacoes validado no navegador.
 - Otimizacao adicional do bundle prevista como melhoria futura.
 
-## Publicação em nuvem — Render
 
-O frontend está publicado em:
+## Produção no Render
 
 https://cti-insights-0jjk.onrender.com
 
-### Configuração de produção
+Plano gratuito; pode haver demora após inatividade. Branch `master`.
 
-- Serviço: `cti-insights`.
-- Plataforma: Render.
-- Plano: Free.
-- Branch: `master`.
-- Runtime: Docker.
-- Compilação: Node.js 24 e Vite.
-- Servidor web: Nginx.
-- Health check: `/`.
+Docker Node 24 e Nginx; `VITE_API_URL=/api`, `BACKEND_HOST=cti-insights-api-3uke.onrender.com`.
 
-O Dockerfile utiliza uma compilação em múltiplos estágios.
+## Referência técnica complementar — arquitetura e responsividade
 
-A primeira etapa instala as dependências com `npm ci` e executa `npm run build`.
+Vue 3 (Composition API), Vite, Pinia, Vue Router, Axios, Tailwind CSS, Chart.js, ECharts e SheetJS. O frontend não acessa PostgreSQL: a API controla autorização, validação e persistência. A validação local fornece retorno imediato e reduz requisições desnecessárias; o servidor revalida todos os dados recebidos.
 
-A segunda etapa disponibiliza os arquivos compilados utilizando Nginx.
+```mermaid
+flowchart LR
+ V[View] --> S[Pinia Store]
+ S --> A[Axios / services/api.js]
+ A --> B[Spring Boot API]
+ V --> W[Web Worker]
+ W --> S
+```
 
-### Variáveis de ambiente
+A separação de responsabilidades permite reutilizar componentes e manter estado centralizado. O Router carrega telas sob demanda e protege rotas privadas; autorização efetiva é responsabilidade do Java.
 
-| Variável | Valor de produção |
+```text
+src/
+  App.vue
+  main.js
+  style.css
+  assets/maps/brazil-states-optimized.geojson
+  components/
+    DeviceDashboardPreview.vue
+    DetalhesClienteModal.vue
+    FiltroSelect.vue
+    Header.vue
+    LoginChart.vue
+    PaginacaoTabela.vue
+    SeletorImportacao.vue
+    Sidebar.vue
+  layouts/AppLayout.vue
+  router/index.js
+  services/api.js
+  stores/auth.js
+  stores/dashboardStore.js
+  stores/uploadStore.js
+  utils/datas.js
+  utils/validarEstruturaArquivo.js
+  workers/planilha.worker.js
+  views/
+    HomeView.vue
+    LoginView.vue
+    CadastroView.vue
+    DashboardView.vue
+    UploadView.vue
+    ClientesView.vue
+    RelatoriosView.vue
+    GraficosView.vue
+    AdminUsuariosView.vue
+    PerfilView.vue
+```
+
+| Domínio | Arquivos principais |
 |---|---|
-| VITE_API_URL | /api |
-| BACKEND_HOST | cti-insights-api-3uke.onrender.com |
+| Sessão | LoginView, CadastroView, auth.js, api.js, router/index.js |
+| Importação | UploadView, uploadStore.js, planilha.worker.js, validarEstruturaArquivo.js |
+| Análise | DashboardView, GraficosView, RelatoriosView, dashboardStore.js, SeletorImportacao |
+| Clientes | ClientesView, FiltroSelect, PaginacaoTabela |
+| Conta | AdminUsuariosView, PerfilView, Header, Sidebar |
+| Layout | AppLayout, style.css, HomeView, DeviceDashboardPreview |
 
-A variável `VITE_API_URL` é definida no Dockerfile.
+### Responsividade
 
-A variável `BACKEND_HOST` é configurada no ambiente do Render, sem protocolo HTTPS ou barra final.
-
-### Proxy reverso
-
-O arquivo `nginx.conf.template` encaminha as requisições `/api/` ao backend por HTTPS.
-
-A configuração inclui:
-
-- Verificação do certificado TLS do backend.
-- Encaminhamento dos cabeçalhos de proxy.
-- Suporte às rotas da aplicação Vue.
-- Limite de corpo de requisição de 50 MB.
-- Cabeçalhos de proteção HTTP.
-- Configuração de timeout para requisições integradas.
-
-### Validação da publicação
-
-- Deploy concluído com sucesso.
-- Página inicial retornando HTTP 200.
-- Comunicação com o backend via Nginx retornando HTTP 200.
-- Funcionamento da aplicação publicado confirmado pelo responsável pelo projeto.
-
-O plano gratuito pode apresentar lentidão na inicialização após períodos de inatividade.
-
-Não é necessário executar `npm run dev` para acessar a versão publicada.
+A revisão de 11/12/2026 adapta as dez views, layout, navegação e componentes compartilhados, usando classes responsivas e CSS global. Testar 320, 360, 430, 768, 1024, 1366 e 1920 px, verificando navegação, formulários, gráficos e rolagem interna de tabelas. Build aprovado; login conferido em 360 × 800; demais verificações visuais pendentes de confirmação.

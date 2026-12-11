@@ -54,7 +54,7 @@ function formatarLote(lote) {
         aria-label="Selecionar importacao"
         :value="dashboard.loteSelecionadoId ?? ''"
         :disabled="dashboard.carregandoLotes || !dashboard.lotes.length"
-        class="min-w-0 flex-1 rounded-xl border border-cti-border bg-cti-card px-4 py-3 text-sm text-cti-text outline-none focus:border-cyan-500 disabled:opacity-60"
+        class="w-full max-w-full min-w-0 flex-1 rounded-xl border border-cti-border bg-cti-card px-4 py-3 text-sm text-cti-text outline-none focus:border-cyan-500 disabled:opacity-60"
         @change="dashboard.selecionarLote($event.target.value)"
       >
         <option value="" disabled>

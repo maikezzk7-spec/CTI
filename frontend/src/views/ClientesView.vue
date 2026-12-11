@@ -1,5 +1,5 @@
 <template>
-  <section class="w-full min-w-0 space-y-6">
+  <section class="cti-page cti-clientes w-full min-w-0 space-y-6">
     <!-- Cabeçalho -->
     <div>
       <p class="text-sm font-medium text-cti-cyan">

@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto w-full max-w-7xl space-y-6 text-white">
+  <div class="cti-page cti-adminusuarios mx-auto w-full max-w-7xl space-y-6 text-white">
 
     <!-- CABEÇALHO -->
     <div>

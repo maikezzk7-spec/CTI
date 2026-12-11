@@ -34,7 +34,7 @@ const taxa = computed(() => ((validos / total) * 100).toFixed(1).replace('.', ',
 </script>
 
 <template>
-  <div class="min-h-screen overflow-x-clip bg-[#020617] text-white">
+  <div class="cti-page cti-home min-h-screen overflow-x-clip bg-[#020617] text-white">
     <!-- Header -->
     <header class="sticky top-0 z-50 border-b border-white/10 bg-[#020617]/85 backdrop-blur-xl">
       <div class="mx-auto flex h-20 max-w-7xl items-center justify-between gap-5 px-5 sm:px-8 lg:px-10">
@@ -43,23 +43,23 @@ const taxa = computed(() => ((validos / total) * 100).toFixed(1).replace('.', ',
           <span class="text-lg font-extrabold tracking-wider">CTI <span class="text-[#38BDF8]">INSIGHTS</span></span>
         </RouterLink>
 
-        <nav class="hidden items-center gap-8 text-sm font-medium text-slate-300 md:flex" aria-label="Navegação principal">
+        <nav class="hidden items-center gap-8 text-sm font-medium text-slate-300 lg:flex" aria-label="Navegação principal">
           <a href="#inicio" class="transition hover:text-[#38BDF8]">Início</a>
           <a href="#funcionalidades" class="transition hover:text-[#38BDF8]">Funcionalidades</a>
           <a href="#como-funciona" class="transition hover:text-[#38BDF8]">Como funciona</a>
           <a href="#sobre" class="transition hover:text-[#38BDF8]">Sobre</a>
         </nav>
 
-        <div class="hidden items-center gap-4 md:flex">
+        <div class="hidden items-center gap-4 lg:flex">
           <RouterLink to="/login" class="text-sm font-semibold text-slate-300 transition hover:text-white">Entrar</RouterLink>
           <RouterLink to="/cadastro" class="rounded-xl bg-[#38BDF8] px-5 py-2.5 text-sm font-extrabold text-slate-950 transition hover:-translate-y-0.5 hover:bg-sky-300">Criar conta <i class="fa-solid fa-arrow-right ml-1"></i></RouterLink>
         </div>
 
-        <button type="button" class="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-lg text-white md:hidden" :aria-expanded="menuAberto" aria-label="Abrir menu" @click="menuAberto = !menuAberto">
+        <button type="button" class="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-lg text-white lg:hidden" :aria-expanded="menuAberto" aria-label="Abrir menu" @click="menuAberto = !menuAberto">
           <i :class="menuAberto ? 'fa-solid fa-xmark' : 'fa-solid fa-bars'"></i>
         </button>
       </div>
-      <nav v-if="menuAberto" class="flex flex-col gap-1 border-t border-white/10 bg-[#101D32] px-5 py-4 md:hidden" aria-label="Navegação móvel">
+      <nav v-if="menuAberto" class="flex flex-col gap-1 border-t border-white/10 bg-[#101D32] px-5 py-4 lg:hidden" aria-label="Navegação móvel">
         <a href="#inicio" class="rounded-lg px-3 py-2 text-slate-200 hover:bg-white/10" @click="fecharMenu">Início</a>
         <a href="#funcionalidades" class="rounded-lg px-3 py-2 text-slate-200 hover:bg-white/10" @click="fecharMenu">Funcionalidades</a>
         <a href="#como-funciona" class="rounded-lg px-3 py-2 text-slate-200 hover:bg-white/10" @click="fecharMenu">Como funciona</a>

@@ -1,5 +1,5 @@
 <template>
-  <div class="w-full min-w-0 space-y-6 text-cti-text">
+  <div class="cti-page cti-upload w-full min-w-0 space-y-6 text-cti-text">
     <header class="mb-6">
       <div class="mb-2 flex items-center gap-2 text-sm text-cti-cyan">
         <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>

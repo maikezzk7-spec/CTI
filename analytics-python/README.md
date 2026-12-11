@@ -109,10 +109,14 @@ O módulo é responsável por:
 
 - Criar os lotes de importação.
 - Registrar os clientes.
+- Identificar ou cadastrar consultores.
+- Identificar ou cadastrar segmentos.
+- Identificar ou cadastrar serviços.
+- Registrar os contratos.
 - Armazenar os resultados estatísticos.
 - Atualizar o status do processamento.
 
-A gravação dos registros importados e estatísticas utiliza transações para evitar resultados parcialmente persistidos.
+A gravação dos clientes, contratos e estatísticas utiliza transações para evitar resultados parcialmente persistidos.
 
 ## 4. Organização do projeto
 
@@ -444,68 +448,55 @@ Resultados historicos permanecem associados aos seus lotes.
 - Sintaxe dos modulos verificada com `py_compile`.
 - Nenhuma falha identificada nessas verificacoes.
 
-## Publicação em nuvem — Render
 
-O serviço ETL está publicado em:
+## Produção no Render
 
 https://cti-insights-python-mdny.onrender.com
 
-### Configuração de produção
+Plano gratuito; pode haver demora após inatividade. Branch `master`.
 
-- Serviço: `cti-insights-python`.
-- Plataforma: Render.
-- Plano: Free.
-- Branch: `master`.
-- Runtime: Python.
-- Diretório: `analytics-python`.
-- Health check: `/saude`.
+Health: https://cti-insights-python-mdny.onrender.com/saude. Documentação FastAPI: https://cti-insights-python-mdny.onrender.com/docs e https://cti-insights-python-mdny.onrender.com/redoc (rotas padrão configuradas no código; disponibilidade online não verificada). `ETL_API_KEY` deve corresponder a `ETL_KEY` do Java.
 
-### Comando de instalação
+## Referência técnica complementar — pipeline e medidas
 
-```bash
-pip install -r requirements.txt
+FastAPI, Uvicorn, Pydantic, pandas, NumPy, SciPy, SQLAlchemy, psycopg e python-dotenv.
+
+```mermaid
+flowchart TD
+ A[api.py: autenticação e contrato] --> M[main.py: orquestração do lote]
+ M --> L[limpeza.py: normalização e validação]
+ L --> N[analise.py: estatísticas]
+ N --> I[insights.py: interpretação]
+ I --> B[banco.py: persistência]
+ B --> D[(PostgreSQL)]
 ```
 
-### Comando de inicialização
+O lote registra contagens e estado do processamento; resultados analíticos são vinculados ao lote. Em falha, o processamento deve sinalizar erro, sem apresentar resultados incompletos como concluídos.
 
-```bash
-python -m uvicorn api:app --host 0.0.0.0 --port $PORT
-```
+### Exemplos de limpeza
 
-A porta é disponibilizada pelo ambiente de hospedagem.
-
-### Variáveis de ambiente
-
-| Variável | Configuração |
+| Entrada ilustrativa | Saída ou decisão |
 |---|---|
-| DB_PORT | 5432 |
-| DB_SSLMODE | require |
-| UPLOAD_MAX_LINHAS | 5000 |
-| DB_HOST | Configurado no Render |
-| DB_NAME | Configurado no Render |
-| DB_USER | Configurado no Render |
-| DB_PASSWORD | Configurado no Render |
-| ETL_API_KEY | Configurado no Render |
+| `  maria   de souza ` | `Maria de Souza` |
+| `ind` | `Indústria` |
+| `ti` | `Tecnologia` |
+| `mpls` | `MPLS` |
+| `31/02/2026` | Data inválida, rejeição |
+| Faturamento negativo | Rejeição |
+| Faturamento zero | Válido com aviso |
+| Nível `z` | `Z` |
 
-A chave `ETL_API_KEY` deve corresponder à variável `ETL_KEY` do backend Java.
+A comparação de sinônimos ignora acentos e diferenças de caixa; partículas de nomes permanecem em minúsculo. Datas devem ser válidas e valores monetários finitos, não negativos e dentro dos limites. Campos obrigatórios ausentes e códigos duplicados são tratados pelas regras de validação. Os exemplos são ilustrativos, não novos resultados de testes.
 
-### Integração em produção
+### Estatísticas
 
-O Spring Boot encaminha os registros ao endpoint:
+| Medida | Definição |
+|---|---|
+| Média | Soma dividida pela quantidade |
+| Mediana | Valor central dos dados ordenados |
+| Desvio padrão amostral | Raiz de soma dos desvios quadráticos dividida por n−1; requer pelo menos dois valores |
+| Amplitude | Máximo menos mínimo, derivável dos extremos retornados |
+| Coeficiente de variação | Desvio padrão dividido pela média, quando definido; percentual ao multiplicar por 100 |
+| Quartis | Q1 = quantil 0,25; Q2 = mediana; Q3 = quantil 0,75 |
 
-https://cti-insights-python-mdny.onrender.com/etl
-
-As requisições de processamento exigem autenticação por meio do cabeçalho `X-ETL-Key`.
-
-Os resultados são persistidos no Azure PostgreSQL e disponibilizados para consulta pelo backend.
-
-### Validação da publicação
-
-- Serviço publicado com sucesso.
-- Endpoint `/saude` retornando HTTP 200.
-- Dependências verificadas anteriormente com `pip check`.
-- Sintaxe dos módulos verificada anteriormente com `py_compile`.
-
-O plano gratuito pode apresentar maior tempo de resposta após períodos de inatividade.
-
-Não é necessário executar o Uvicorn localmente para utilizar a versão publicada.
+Os agrupamentos por segmento, nível, consultor, serviço e mês alimentam gráficos. Insights consideram empates; resultados antigos persistidos não são recalculados automaticamente.

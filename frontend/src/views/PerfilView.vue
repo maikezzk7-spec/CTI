@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto w-full max-w-6xl space-y-6 text-white">
+  <div class="cti-page cti-perfil mx-auto w-full max-w-6xl space-y-6 text-white">
     <!-- Apresentação -->
     <div>
       <div class="mb-3 flex items-center gap-2 text-sm text-[#22D3EE]">

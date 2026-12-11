@@ -143,8 +143,8 @@ function voltarLogin() {
 
 <template>
   <main
-    class="relative flex min-h-screen min-h-dvh
-           items-center justify-center overflow-clip
+    class="cti-page cti-cadastro relative flex min-h-screen min-h-dvh
+           items-center justify-center overflow-clip max-sm:items-start
            bg-[#020617] px-3 py-3 text-white
            sm:px-6 sm:py-4 xl:px-8"
   >

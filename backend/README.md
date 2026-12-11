@@ -405,60 +405,49 @@ Resultado: zero falhas, zero erros e zero testes ignorados.
 
 Compilacao Maven e geracao do JAR concluidas com sucesso.
 
-## Publicação em nuvem — Render
 
-A API está publicada em:
+## Produção no Render
 
 https://cti-insights-api-3uke.onrender.com
 
-### Configuração de produção
+Plano gratuito; pode haver demora após inatividade. Branch `master`.
 
-- Serviço: `cti-insights-api`.
-- Plataforma: Render.
-- Plano: Free.
-- Branch: `master`.
-- Runtime: Docker.
-- Java: 21.
-- Spring Boot: 3.5.6.
-- Health check: `/api/health`.
+Docker Java 21. Health: https://cti-insights-api-3uke.onrender.com/api/health. `CORS_ORIGINS=https://cti-insights-0jjk.onrender.com`; `ETL_URL=https://cti-insights-python-mdny.onrender.com/etl`. Configurar cookies Secure em produção e manter segredos no ambiente.
 
-O Dockerfile utiliza Maven para compilar o projeto e gerar o JAR.
+## Referência técnica complementar — arquitetura Java
 
-A execução utiliza Eclipse Temurin Java 21 e um usuário não privilegiado no container.
+Spring Web, Security, Data JPA/Hibernate, Bean Validation, JJWT e driver JDBC PostgreSQL, com Java 21 e Spring Boot 3.5. O princípio **never trust the client** exige validar novamente os registros, mesmo que o Vue os tenha aprovado. Java persiste usuários e tokens revogados; a persistência analítica pertence ao Python.
 
-### Variáveis de ambiente
+```mermaid
+flowchart TD
+ R[Requisição] --> F[Spring Security e filtros]
+ F --> C[Controller]
+ C --> S[Service]
+ S --> V[ClienteValidacaoService]
+ V --> E[PythonEtlService]
+ E --> P[FastAPI]
+ S --> D[Repository ou JdbcTemplate]
+ D --> DB[(PostgreSQL)]
+ C -. erros .-> H[ErroHandler]
+```
 
-| Variável | Configuração |
-|---|---|
-| CORS_ORIGINS | https://cti-insights-0jjk.onrender.com |
-| ETL_URL | https://cti-insights-python-mdny.onrender.com/etl |
-| AUTH_COOKIE_SECURE | true |
-| AUTH_COOKIE_SAME_SITE | Lax |
-| JWT_EXPIRATION_MINUTES | 480 |
-| UPLOAD_MAX_LINHAS | 5000 |
-| SERVER_FORWARD_HEADERS_STRATEGY | framework |
+DTOs delimitam o contrato HTTP; records são usados nos contratos aplicáveis. Injeção por construtor torna dependências explícitas e facilita testes. ErroHandler centraliza respostas de erro; filtros de segurança tratam rejeições antes do controller.
 
-As credenciais do PostgreSQL, a chave JWT, a chave ETL e as credenciais administrativas são configuradas diretamente no ambiente do Render.
+### Mapa de classes
 
-A variável `ETL_KEY` deve corresponder à `ETL_API_KEY` do serviço Python.
+- `controller`: `AdminUsuarioController`, `AuthController`, `DashboardController`, `ErroHandler`, `UploadController`.
+- `service`: `AuthService`, `ClienteValidacaoService`, `Colunas`, `DashboardService`, `Datas`, `Padronizacao`, `PythonEtlService`, `RevogacaoTokenService`, `UploadService`, `UsuarioService`, `ClienteValidacaoServiceTest`, `PythonEtlServiceTest`, `RevogacaoTokenServiceTest`, `UsuarioServiceTest`.
+- `repository`: `TokenRevogadoRepository`, `UsuarioRepository`.
+- `model`: `PerfilUsuario`, `StatusUsuario`, `TokenRevogado`, `Usuario`.
+- `dto`: `AuthDtos`, `ClienteDTO`, `UploadDtos`, `UsuarioDto`.
+- `config`: `AdminInicial`, `ApiException`, `AppProperties`, `AuthCookieService`, `JwtAuthenticationFilter`, `JwtService`, `RateLimitFilter`, `SecurityConfig`, `SignedCsrfTokenRepository`, `UsuarioDetailsService`.
 
-### Banco de dados
+### Endpoints adicionais
 
-O backend utiliza Azure Database for PostgreSQL.
+- `GET /api/dashboard/lotes`: lista de importações.
+- `GET /api/dashboard/estatisticas`: estatísticas persistidas; aceita `loteId`.
+- `GET /api/dashboard/indicadores` e `/api/dashboard/clientes/{niveis,segmentos,ufs,resumo}`: consultas com seleção opcional de lote.
+- `GET /api/auth/csrf`: obtenção do token CSRF antes de operações de escrita.
+- `PATCH /api/admin/usuarios/{id}/senha` e `/promover`: operações administrativas protegidas.
 
-O firewall do banco permite os intervalos de saída autorizados do Render e os endereços administrativos cadastrados.
-
-A regra de acesso irrestrito AllowAll foi removida.
-
-### Validação da publicação
-
-- Deploy concluído com sucesso.
-- Spring Boot inicializado.
-- Tomcat iniciado na porta atribuída pelo ambiente.
-- Conexão PostgreSQL estabelecida durante a inicialização.
-- Endpoint `/api/health` retornando HTTP 200.
-- Comunicação pelo proxy Nginx verificada.
-
-O plano gratuito pode apresentar maior tempo de inicialização após períodos de inatividade.
-
-Não é necessário executar `mvn spring-boot:run` para utilizar a versão publicada.
+Tabelas analíticas: `cliente_importado`, `upload_lote`, `estatistica_lote`. Tabelas de segurança: `usuario`, `token_revogado`.

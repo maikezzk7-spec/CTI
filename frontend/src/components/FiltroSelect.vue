@@ -59,7 +59,7 @@
       class="menu-sem-scrollbar absolute z-50 max-h-60 min-w-full overflow-y-auto overflow-x-hidden rounded-xl border border-cti-border bg-[#101D32] p-1.5 shadow-xl shadow-black/20"
       :class="
         direcao === 'direita'
-          ? 'bottom-0 left-full ml-2 w-max min-w-[112px]'
+          ? 'bottom-full left-0 mb-2 w-full sm:bottom-0 sm:left-full sm:mb-0 sm:ml-2 sm:w-max sm:min-w-[112px]'
           : 'left-0 top-full mt-2 w-full'
       "
       @keydown.down.prevent="moverFoco(1)"

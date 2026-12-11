@@ -1,7 +1,7 @@
 <template>
   <nav
     v-if="totalItens > 0"
-    class="flex flex-col gap-4 border-t border-cti-border pt-4 sm:flex-row sm:items-center sm:justify-between"
+    class="flex flex-col gap-4 border-t border-cti-border pt-4 xl:flex-row xl:items-center xl:justify-between"
     aria-label="Paginação da tabela"
   >
     <!-- Quantidade de registros -->

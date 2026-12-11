@@ -1280,7 +1280,7 @@ const insightsVisiveis = computed(() =>
 </script>
 
 <template>
-  <section class="w-full min-w-0 space-y-6">
+  <section class="cti-page cti-dashboard w-full min-w-0 space-y-6">
     <!-- ===================================== -->
     <!-- CABEÇALHO -->
     <!-- ===================================== -->
@@ -1639,7 +1639,7 @@ const insightsVisiveis = computed(() =>
               Resultado da validação dos registros da planilha.
             </p>
 
-            <div class="mt-4 grid grid-cols-2 gap-3">
+            <div class="mt-4 grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
               <div
                 class="rounded-xl border border-cti-border bg-cti-sidebar p-3 transition-colors hover:border-emerald-400/40"
               >
@@ -1722,7 +1722,7 @@ const insightsVisiveis = computed(() =>
           >
             <div
               v-if="carregandoMapa"
-              class="flex h-[340px] w-full flex-col items-center justify-center gap-3 sm:h-[380px] xl:h-[400px]"
+              class="flex h-[260px] min-[400px]:h-[340px] w-full flex-col items-center justify-center gap-3 sm:h-[380px] xl:h-[400px]"
               role="status"
               aria-live="polite"
             >
@@ -1732,7 +1732,7 @@ const insightsVisiveis = computed(() =>
             <div
               v-else-if="mapaDisponivel"
               ref="elementoMapa"
-              class="h-[340px] w-full sm:h-[380px] xl:h-[400px]"
+              class="h-[260px] min-[400px]:h-[340px] w-full sm:h-[380px] xl:h-[400px]"
               role="img"
               aria-label="Mapa interativo do Brasil com a distribuição de clientes por estado"
             ></div>
